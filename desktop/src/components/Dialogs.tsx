@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/primitives";
 import { pickFilesOrFolders, pickFolderDestination, pickSaveArchivePath } from "@/lib/tauri";
 import { basename, dirname } from "@/lib/format";
+import { useI18n, type Language } from "@/lib/i18n";
 import type {
   ArchiveFormat,
   CompressionLevel,
@@ -37,6 +38,7 @@ import type {
   ExtractTarget,
   ThemeMode,
   UpdateInfo,
+  ZipMethod,
 } from "@/types/archive";
 
 /* --- Create Archive Dialog --- */
@@ -50,6 +52,7 @@ interface CreateArchiveDialogProps {
     outputPath: string;
     format: ArchiveFormat;
     level: CompressionLevel;
+    zipMethod: ZipMethod;
     password: string | null;
     threads: number;
   }) => void;
@@ -72,9 +75,11 @@ export function CreateArchiveDialog({
   onOpenChange,
   onConfirm,
 }: CreateArchiveDialogProps) {
+  const { t } = useI18n();
   const [inputs, setInputs] = useState<string[]>(initialInputs);
   const [format, setFormat] = useState<ArchiveFormat>("zip");
   const [level, setLevel] = useState<CompressionLevel>("normal");
+  const [zipMethod, setZipMethod] = useState<ZipMethod>("deflate");
   const [outputPath, setOutputPath] = useState<string>("");
   const [encrypt, setEncrypt] = useState(false);
   const [password, setPassword] = useState("");
@@ -132,15 +137,15 @@ export function CreateArchiveDialog({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (inputs.length === 0) {
-      setErr("Add at least one file or folder to compress.");
+      setErr(t("errNoInputs"));
       return;
     }
     if (!outputPath.trim()) {
-      setErr("Choose an output archive path.");
+      setErr(t("errNoOutput"));
       return;
     }
     if (encrypt && !password.trim()) {
-      setErr("Enter an AES-256 encryption password or turn encryption off.");
+      setErr(t("errNoPassword"));
       return;
     }
     onConfirm({
@@ -148,6 +153,7 @@ export function CreateArchiveDialog({
       outputPath: outputPath.trim(),
       format,
       level,
+      zipMethod,
       password: encrypt && supportsAes ? password : null,
       threads: Math.max(0, Number.parseInt(threads, 10) || 0),
     });
@@ -159,31 +165,29 @@ export function CreateArchiveDialog({
       <DialogContent wide>
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>Create archive</DialogTitle>
-            <DialogDescription>
-              Compress files and folders with multi-threaded workers and optional AES-256 encryption.
-            </DialogDescription>
+            <DialogTitle>{t("createTitle")}</DialogTitle>
+            <DialogDescription>{t("createDesc")}</DialogDescription>
           </DialogHeader>
 
           <FieldGroup className="mt-4">
             <Field>
               <div className="flex items-center justify-between">
-                <FieldLabel>Source files & folders ({inputs.length})</FieldLabel>
+                <FieldLabel>{t("sourceItems", { count: inputs.length })}</FieldLabel>
                 <div className="flex items-center gap-1.5">
                   <Button type="button" size="xs" variant="outline" onClick={() => addItems(false)}>
                     <Plus data-icon="inline-start" />
-                    Add files
+                    {t("addFiles")}
                   </Button>
                   <Button type="button" size="xs" variant="outline" onClick={() => addItems(true)}>
                     <FolderPlus data-icon="inline-start" />
-                    Add folders
+                    {t("addFolders")}
                   </Button>
                 </div>
               </div>
               <div className="max-h-28 overflow-y-auto rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-wash)] p-1.5">
                 {inputs.length === 0 ? (
                   <p className="px-2 py-2 text-[12px] text-[var(--rr-text-subtle)]">
-                    No inputs selected yet.
+                    {t("noInputsYet")}
                   </p>
                 ) : (
                   inputs.map((item) => (
@@ -208,9 +212,9 @@ export function CreateArchiveDialog({
 
             <div className="grid grid-cols-2 gap-3">
               <Field>
-                <FieldLabel htmlFor="create-format">Archive format</FieldLabel>
+                <FieldLabel htmlFor="create-format">{t("archiveFormat")}</FieldLabel>
                 <Select value={format} onValueChange={(v) => handleFormatChange(v as ArchiveFormat)}>
-                  <SelectTrigger id="create-format" aria-label="Archive format">
+                  <SelectTrigger id="create-format" aria-label={t("archiveFormat")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -227,25 +231,43 @@ export function CreateArchiveDialog({
               </Field>
 
               <Field>
-                <FieldLabel htmlFor="create-level">Compression level</FieldLabel>
+                <FieldLabel htmlFor="create-level">{t("compressionLevel")}</FieldLabel>
                 <Select value={level} onValueChange={(v) => setLevel(v as CompressionLevel)}>
-                  <SelectTrigger id="create-level" aria-label="Compression level">
+                  <SelectTrigger id="create-level" aria-label={t("compressionLevel")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="store">Store (fastest, 0%)</SelectItem>
-                      <SelectItem value="fast">Fast</SelectItem>
-                      <SelectItem value="normal">Normal</SelectItem>
-                      <SelectItem value="maximum">Maximum</SelectItem>
+                      <SelectItem value="store">{t("levelStore")}</SelectItem>
+                      <SelectItem value="fast">{t("levelFast")}</SelectItem>
+                      <SelectItem value="normal">{t("levelNormal")}</SelectItem>
+                      <SelectItem value="maximum">{t("levelMaximum")}</SelectItem>
+                      <SelectItem value="ultra">{t("levelUltra")}</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
               </Field>
             </div>
 
+            {format === "zip" ? (
+              <Field>
+                <FieldLabel htmlFor="create-zip-method">{t("zipMethod")}</FieldLabel>
+                <Select value={zipMethod} onValueChange={(v) => setZipMethod(v as ZipMethod)}>
+                  <SelectTrigger id="create-zip-method" aria-label={t("zipMethod")}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="deflate">{t("zipMethodDeflate")}</SelectItem>
+                      <SelectItem value="zstd">{t("zipMethodZstd")}</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : null}
+
             <Field>
-              <FieldLabel htmlFor="create-output">Destination archive</FieldLabel>
+              <FieldLabel htmlFor="create-output">{t("destinationArchive")}</FieldLabel>
               <div className="flex gap-2">
                 <Input
                   id="create-output"
@@ -254,7 +276,7 @@ export function CreateArchiveDialog({
                   placeholder="C:\Users\...\archive.zip"
                 />
                 <Button type="button" variant="outline" onClick={browseOutput}>
-                  Browse…
+                  {t("browse")}
                 </Button>
               </div>
             </Field>
@@ -264,22 +286,22 @@ export function CreateArchiveDialog({
                 <div className="flex flex-col">
                   <FieldLabel className="flex items-center gap-1.5">
                     <Lock className="size-3.5 text-[var(--rr-text-muted)]" />
-                    AES-256 encryption
+                    {t("aesEncryption")}
                   </FieldLabel>
                   <FieldDescription>
-                    {supportsAes ? "Encrypt archive entries" : "Available for ZIP and 7Z"}
+                    {supportsAes ? t("aesDescAvailable") : t("aesDescUnavailable")}
                   </FieldDescription>
                 </div>
                 <Switch
                   checked={encrypt}
                   disabled={!supportsAes}
                   onCheckedChange={setEncrypt}
-                  aria-label="Enable AES-256 encryption"
+                  aria-label={t("aesEncryption")}
                 />
               </Field>
 
               <Field>
-                <FieldLabel htmlFor="threads-input">Worker threads</FieldLabel>
+                <FieldLabel htmlFor="threads-input">{t("workerThreads")}</FieldLabel>
                 <Input
                   id="threads-input"
                   type="number"
@@ -287,20 +309,20 @@ export function CreateArchiveDialog({
                   max={64}
                   value={threads}
                   onChange={(e) => setThreads(e.target.value)}
-                  placeholder="0 = Auto"
+                  placeholder={t("threadsPlaceholder")}
                 />
               </Field>
             </div>
 
             {encrypt && supportsAes ? (
               <Field>
-                <FieldLabel htmlFor="create-password">Encryption password</FieldLabel>
+                <FieldLabel htmlFor="create-password">{t("encryptionPassword")}</FieldLabel>
                 <Input
                   id="create-password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter strong password"
+                  placeholder={t("enterStrongPassword")}
                   autoFocus
                 />
               </Field>
@@ -316,9 +338,9 @@ export function CreateArchiveDialog({
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("cancel")}
             </Button>
-            <Button type="submit">Create archive</Button>
+            <Button type="submit">{t("createArchive")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -343,7 +365,8 @@ export function ExtractDialog({
   onOpenChange,
   onConfirm,
 }: ExtractDialogProps) {
-  const [mode, setMode] = useState<"to_folder" | "here" | "custom">("custom");
+  const { t } = useI18n();
+  const [mode, setMode] = useState<"smart" | "to_folder" | "here" | "custom">("smart");
   const [customDir, setCustomDir] = useState<string>(dirname(archivePath));
   const [overwrite, setOverwrite] = useState(true);
   const [password, setPassword] = useState("");
@@ -356,18 +379,20 @@ export function ExtractDialog({
   }, [open, archivePath]);
 
   const browse = async () => {
-    const dir = await pickFolderDestination("Extract files to");
+    const dir = await pickFolderDestination(t("destinationFolder"));
     if (dir) setCustomDir(dir);
   };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const target: ExtractTarget =
-      mode === "here"
-        ? { mode: "here" }
-        : mode === "to_folder"
-          ? { mode: "to_folder" }
-          : { mode: "custom", path: customDir };
+      mode === "smart"
+        ? { mode: "smart" }
+        : mode === "here"
+          ? { mode: "here" }
+          : mode === "to_folder"
+            ? { mode: "to_folder" }
+            : { mode: "custom", path: customDir };
     onConfirm(target, overwrite, password || null);
     onOpenChange(false);
   };
@@ -377,26 +402,27 @@ export function ExtractDialog({
       <DialogContent>
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>Extract archive</DialogTitle>
+            <DialogTitle>{t("extractTitle")}</DialogTitle>
             <DialogDescription>
               {selectedCount > 0
-                ? `Extracting ${selectedCount} selected item(s) with Zip-Slip path sanitization.`
-                : `Extracting all files from ${basename(archivePath)}.`}
+                ? t("extractDescSelected", { count: selectedCount })
+                : t("extractDescAll", { name: basename(archivePath) })}
             </DialogDescription>
           </DialogHeader>
 
           <FieldGroup className="mt-4">
             <Field>
-              <FieldLabel htmlFor="extract-mode">Extraction mode</FieldLabel>
+              <FieldLabel htmlFor="extract-mode">{t("extractMode")}</FieldLabel>
               <Select value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
-                <SelectTrigger id="extract-mode" aria-label="Extraction mode">
+                <SelectTrigger id="extract-mode" aria-label={t("extractMode")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="custom">Extract to custom path</SelectItem>
-                    <SelectItem value="to_folder">Extract to archive folder</SelectItem>
-                    <SelectItem value="here">Extract here (beside archive)</SelectItem>
+                    <SelectItem value="smart">{t("extractModeSmart")}</SelectItem>
+                    <SelectItem value="custom">{t("extractModeCustom")}</SelectItem>
+                    <SelectItem value="to_folder">{t("extractModeToFolder")}</SelectItem>
+                    <SelectItem value="here">{t("extractModeHere")}</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -404,7 +430,7 @@ export function ExtractDialog({
 
             {mode === "custom" ? (
               <Field>
-                <FieldLabel htmlFor="extract-dir">Destination folder</FieldLabel>
+                <FieldLabel htmlFor="extract-dir">{t("destinationFolder")}</FieldLabel>
                 <div className="flex gap-2">
                   <Input
                     id="extract-dir"
@@ -412,34 +438,34 @@ export function ExtractDialog({
                     onChange={(e) => setCustomDir(e.target.value)}
                   />
                   <Button type="button" variant="outline" onClick={browse}>
-                    Browse…
+                    {t("browse")}
                   </Button>
                 </div>
               </Field>
             ) : null}
 
             <Field>
-              <FieldLabel htmlFor="extract-pw">Password (if encrypted)</FieldLabel>
+              <FieldLabel htmlFor="extract-pw">{t("passwordIfEncrypted")}</FieldLabel>
               <Input
                 id="extract-pw"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Leave blank if unencrypted"
+                placeholder={t("leaveBlankIfNone")}
               />
             </Field>
 
             <Field orientation="horizontal">
-              <FieldLabel>Overwrite existing files</FieldLabel>
+              <FieldLabel>{t("overwriteExisting")}</FieldLabel>
               <Switch checked={overwrite} onCheckedChange={setOverwrite} />
             </Field>
           </FieldGroup>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("cancel")}
             </Button>
-            <Button type="submit">Extract files</Button>
+            <Button type="submit">{t("extractFiles")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -464,6 +490,7 @@ export function PasswordDialog({
   onOpenChange,
   onSubmit,
 }: PasswordDialogProps) {
+  const { t } = useI18n();
   const [pw, setPw] = useState("");
 
   useEffect(() => {
@@ -480,15 +507,15 @@ export function PasswordDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>Password required</DialogTitle>
+            <DialogTitle>{t("passwordRequired")}</DialogTitle>
             <DialogDescription>
-              Enter the password for {archiveName} to decrypt its contents.
+              {t("passwordPromptDesc", { name: archiveName })}
             </DialogDescription>
           </DialogHeader>
 
           <FieldGroup className="mt-4">
             <Field>
-              <FieldLabel htmlFor="archive-pw-prompt">Password</FieldLabel>
+              <FieldLabel htmlFor="archive-pw-prompt">{t("password")}</FieldLabel>
               <Input
                 id="archive-pw-prompt"
                 type="password"
@@ -508,9 +535,9 @@ export function PasswordDialog({
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("cancel")}
             </Button>
-            <Button type="submit">Unlock archive</Button>
+            <Button type="submit">{t("unlockArchive")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -555,6 +582,7 @@ export function SettingsDialog({
   onCheckUpdate,
   onInstallUpdate,
 }: SettingsDialogProps) {
+  const { lang, setLang, t } = useI18n();
   const [savingCtx, setSavingCtx] = useState(false);
   const [ctxErr, setCtxErr] = useState<string | null>(null);
 
@@ -574,41 +602,54 @@ export function SettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent wide>
         <DialogHeader>
-          <DialogTitle>Settings</DialogTitle>
-          <DialogDescription>
-            Customize appearance, row density, and Windows Explorer shell integration.
-          </DialogDescription>
+          <DialogTitle>{t("settingsTitle")}</DialogTitle>
+          <DialogDescription>{t("settingsDesc")}</DialogDescription>
         </DialogHeader>
 
         <FieldGroup className="mt-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <Field>
-              <FieldLabel htmlFor="settings-theme">Color theme</FieldLabel>
-              <Select value={theme} onValueChange={(v) => onThemeChange(v as ThemeMode)}>
-                <SelectTrigger id="settings-theme" aria-label="Color theme">
+              <FieldLabel htmlFor="settings-lang">{t("languageLabel")}</FieldLabel>
+              <Select value={lang} onValueChange={(v) => setLang(v as Language)}>
+                <SelectTrigger id="settings-lang" aria-label={t("languageLabel")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="light">Light (Fluent)</SelectItem>
-                    <SelectItem value="dark">Dark (Near-black)</SelectItem>
-                    <SelectItem value="gray">Soft gray (Classic dark)</SelectItem>
+                    <SelectItem value="vi">Tiếng Việt</SelectItem>
+                    <SelectItem value="en">English</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="settings-density">List density</FieldLabel>
-              <Select value={density} onValueChange={(v) => onDensityChange(v as DensityMode)}>
-                <SelectTrigger id="settings-density" aria-label="List density">
+              <FieldLabel htmlFor="settings-theme">{t("colorTheme")}</FieldLabel>
+              <Select value={theme} onValueChange={(v) => onThemeChange(v as ThemeMode)}>
+                <SelectTrigger id="settings-theme" aria-label={t("colorTheme")}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="compact">Compact (24 px)</SelectItem>
-                    <SelectItem value="standard">Standard (32 px)</SelectItem>
-                    <SelectItem value="comfortable">Comfortable (40 px)</SelectItem>
+                    <SelectItem value="light">{t("themeLightOpt")}</SelectItem>
+                    <SelectItem value="dark">{t("themeDarkOpt")}</SelectItem>
+                    <SelectItem value="gray">{t("themeGrayOpt")}</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="settings-density">{t("listDensity")}</FieldLabel>
+              <Select value={density} onValueChange={(v) => onDensityChange(v as DensityMode)}>
+                <SelectTrigger id="settings-density" aria-label={t("listDensity")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="compact">{t("densityCompact")}</SelectItem>
+                    <SelectItem value="standard">{t("densityStandard")}</SelectItem>
+                    <SelectItem value="comfortable">{t("densityComfortable")}</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
@@ -619,16 +660,14 @@ export function SettingsDialog({
 
           <Field orientation="horizontal">
             <div className="flex flex-col pr-4">
-              <FieldLabel>Windows Explorer context menu</FieldLabel>
-              <FieldDescription>
-                Adds "Compress with RustyRAR" and "Extract Here" to right-click menus under current user (HKCU, reversible, no admin required).
-              </FieldDescription>
+              <FieldLabel>{t("contextMenuLabel")}</FieldLabel>
+              <FieldDescription>{t("contextMenuDesc")}</FieldDescription>
             </div>
             <Switch
               checked={contextMenuStatus.enabled}
               disabled={!contextMenuStatus.supported || savingCtx}
               onCheckedChange={handleCtxToggle}
-              aria-label="Enable Windows Explorer context menu"
+              aria-label={t("contextMenuLabel")}
             />
           </Field>
 
@@ -645,15 +684,18 @@ export function SettingsDialog({
           <div className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-col gap-0.5">
-                <span className="text-[13px] font-medium text-foreground">Updates</span>
+                <span className="text-[13px] font-medium text-foreground">{t("updatesTitle")}</span>
                 <span className="text-[12px] text-[var(--rr-text-subtle)]">
                   {checkingUpdate
-                    ? "Checking GitHub Releases for updates…"
+                    ? t("checkingUpdates")
                     : updateInfo?.updateAvailable
-                      ? `New version available: v${updateInfo.latestVersion} (installed: v${appVersion})`
+                      ? t("updateNewAvailable", {
+                          latest: updateInfo.latestVersion,
+                          current: appVersion,
+                        })
                       : updateInfo
-                        ? `You are up to date (v${appVersion})`
-                        : `Current version: v${appVersion}`}
+                        ? t("upToDate", { current: appVersion })
+                        : t("currentVersion", { current: appVersion })}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -663,7 +705,7 @@ export function SettingsDialog({
                   disabled={checkingUpdate || installingUpdate}
                   onClick={() => void onCheckUpdate()}
                 >
-                  {checkingUpdate ? "Checking…" : "Check now"}
+                  {checkingUpdate ? t("checking") : t("checkNow")}
                 </Button>
                 {updateInfo?.updateAvailable && updateInfo.installerUrl && updateInfo.installerName ? (
                   <Button
@@ -671,7 +713,7 @@ export function SettingsDialog({
                     disabled={installingUpdate}
                     onClick={() => void onInstallUpdate()}
                   >
-                    {installingUpdate ? "Updating…" : "Update now"}
+                    {installingUpdate ? t("updating") : t("updateNow")}
                   </Button>
                 ) : null}
               </div>
@@ -695,25 +737,25 @@ export function SettingsDialog({
 
           <div className="flex items-center justify-between gap-4 text-[12px]">
             <div className="flex flex-col gap-0.5">
-              <span className="font-medium text-foreground">About RustyRAR</span>
+              <span className="font-medium text-foreground">{t("aboutTitle")}</span>
               <span className="text-[var(--rr-text-subtle)]">
-                Version {appVersion}, by Sujalx7
+                {t("aboutDesc", { version: appVersion })}
               </span>
             </div>
             <a
-              href="https://github.com/Sujalx77"
+              href="https://github.com/huyictc-source/ICTC-Archive"
               target="_blank"
               rel="noreferrer"
-              className="font-medium text-[var(--rr-signal)] hover:underline"
+              className="shrink-0 font-medium text-[var(--rr-signal)] hover:underline"
             >
-              github.com/Sujalx77
+              github.com/huyictc-source/ICTC-Archive
             </a>
           </div>
         </FieldGroup>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Done
+            {t("done")}
           </Button>
         </DialogFooter>
       </DialogContent>

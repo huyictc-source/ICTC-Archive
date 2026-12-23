@@ -8,7 +8,8 @@ export type ArchiveFormat =
   | "gz"
   | "zst";
 
-export type CompressionLevel = "store" | "fast" | "normal" | "maximum";
+export type CompressionLevel = "store" | "fast" | "normal" | "maximum" | "ultra";
+export type ZipMethod = "deflate" | "zstd";
 
 export type ThemeMode = "light" | "dark" | "gray";
 export type DensityMode = "compact" | "standard" | "comfortable";
@@ -43,6 +44,7 @@ export interface ArchiveListing {
 export type ExtractTarget =
   | { mode: "here" }
   | { mode: "to_folder" }
+  | { mode: "smart" }
   | { mode: "custom"; path: string };
 
 export interface ExtractOptions {
@@ -58,6 +60,7 @@ export interface CreateOptions {
   outputPath: string;
   format: ArchiveFormat;
   level: CompressionLevel;
+  zipMethod?: ZipMethod;
   password: string | null;
   threads: number;
 }
@@ -79,6 +82,7 @@ export interface ProgressEvent {
 export type StartupAction =
   | { kind: "extractHere"; archivePath: string }
   | { kind: "extractToFolder"; archivePath: string }
+  | { kind: "extractSmart"; archivePath: string }
   | { kind: "createZip"; outputPath: string; inputs: string[] };
 
 export interface OperationSummary {

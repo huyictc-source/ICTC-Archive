@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { RustyRarMark } from "@/components/FileIcons";
 import { Progress } from "@/components/ui/primitives";
 import { basename, formatBytes, formatDurationHms, formatElapsed, formatSpeed } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import type { JobFinishedPayload, ProgressEvent } from "@/types/archive";
 
 gsap.registerPlugin(useGSAP);
@@ -49,6 +50,7 @@ export function OperationCenter({
   onOpenFolder,
   onOpenFullApp,
 }: OperationCenterProps) {
+  const { t } = useI18n();
   const modalRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -78,17 +80,17 @@ export function OperationCenter({
   const targetName = jobMeta?.sourcePath ? basename(jobMeta.sourcePath) : "archive";
   const windowTitle =
     op === "create"
-      ? `Creating ${targetName}`
+      ? t("opCreating", { name: targetName })
       : op === "test"
-        ? `Testing ${targetName}`
-        : `Extracting from ${targetName}`;
+        ? t("opTesting", { name: targetName })
+        : t("opExtracting", { name: targetName });
   const actionVerb = progress?.paused
-    ? "paused"
+    ? t("opVerbPaused")
     : op === "create"
-      ? "compressing"
+      ? t("opVerbCompressing")
       : op === "test"
-        ? "testing"
-        : "extracting";
+        ? t("opVerbTesting")
+        : t("opVerbExtracting");
 
   const pct = Math.min(100, Math.max(0, Math.round(progress?.percent ?? 0)));
   const isPaused = Boolean(progress?.paused);
@@ -109,12 +111,12 @@ export function OperationCenter({
               {isRunning
                 ? windowTitle
                 : lastOutcome?.ok
-                  ? `Done — ${targetName}`
+                  ? t("opDone", { name: targetName })
                   : lastOutcome?.cancelled
-                    ? `Cancelled — ${targetName}`
+                    ? t("opCancelled", { name: targetName })
                     : lastOutcome
-                      ? `Failed — ${targetName}`
-                      : "RustyRAR"}
+                      ? t("opFailed", { name: targetName })
+                      : t("appName")}
             </span>
             {isRunning && isPaused ? (
               <span className="rounded-[var(--rr-r-4)] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--rr-signal)]">

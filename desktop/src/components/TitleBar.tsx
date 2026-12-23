@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Keycap, SimpleTooltip } from "@/components/ui/primitives";
 import { RustyRarMark } from "@/components/FileIcons";
+import { useI18n } from "@/lib/i18n";
 import { windowControls } from "@/lib/tauri";
 import type { ThemeMode } from "@/types/archive";
 
@@ -49,8 +50,9 @@ export function TitleBar({
   onOpenSettings,
   updateAvailableVersion,
 }: TitleBarProps) {
+  const { lang, toggleLang, t } = useI18n();
   const themeLabel =
-    theme === "light" ? "Theme: Light" : theme === "dark" ? "Theme: Dark" : "Theme: Soft Gray";
+    theme === "light" ? t("themeLight") : theme === "dark" ? t("themeDark") : t("themeGray");
 
   return (
     <header
@@ -59,47 +61,50 @@ export function TitleBar({
         if ((e.target as HTMLElement).closest("button, input")) return;
         windowControls.toggleMaximize();
       }}
-      className="flex h-12 shrink-0 items-center justify-between gap-3 px-2 select-none"
+      className="flex h-11 shrink-0 items-center justify-between gap-3 px-2 select-none"
     >
       {/* Left: Brand + Explorer navigation */}
       <div className="flex items-center gap-1.5" data-tauri-drag-region>
         <div className="flex items-center gap-2 px-2" data-tauri-drag-region>
           <RustyRarMark size={18} />
           <span className="text-[13px] font-semibold tracking-tight text-foreground">
-            RustyRAR
+            {t("appName")}
+          </span>
+          <span className="hidden rounded-[var(--rr-r-4)] border border-[var(--rr-line)] bg-[var(--rr-wash)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--rr-text-subtle)] md:inline-flex">
+            FREE
           </span>
         </div>
 
         <div className="ml-1 flex items-center gap-0.5">
-          <SimpleTooltip content="Back (Alt+Left)">
+          <SimpleTooltip content={t("back")}>
             <Button
               variant="ghost"
               size="icon"
               disabled={!canBack}
               onClick={onBack}
-              aria-label="Back"
+              aria-label={t("back")}
             >
               <ArrowLeft />
             </Button>
           </SimpleTooltip>
-          <SimpleTooltip content="Forward (Alt+Right)">
+          <SimpleTooltip content={t("forward")}>
             <Button
               variant="ghost"
               size="icon"
               disabled={!canForward}
               onClick={onForward}
-              aria-label="Forward"
+              aria-label={t("forward")}
             >
               <ArrowRight />
             </Button>
           </SimpleTooltip>
-          <SimpleTooltip content="Up one folder (Backspace)">
+          <SimpleTooltip content={t("upFolder")}>
             <Button
               variant="ghost"
               size="icon"
               disabled={!canUp}
               onClick={onUp}
-              aria-label="Up"
+              aria-label={t("upFolder")}
             >
               <ArrowUp />
             </Button>
@@ -107,7 +112,7 @@ export function TitleBar({
         </div>
       </div>
 
-      {/* Center: Arke-style quiet search box */}
+      {/* Center: Flat quiet search box */}
       <div className="flex max-w-[460px] flex-1 items-center" data-tauri-drag-region>
         <div className="relative flex h-8 w-full items-center rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-wash)] transition-colors duration-[120ms] focus-within:border-[var(--rr-signal-line)] focus-within:bg-[var(--rr-surface)]">
           <Search
@@ -119,15 +124,15 @@ export function TitleBar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Filter entries"
-            aria-label="Filter entries"
+            placeholder={t("filterPlaceholder")}
+            aria-label={t("filterPlaceholder")}
             className="h-full w-full rounded-[var(--rr-r-8)] bg-transparent pr-14 pl-8 text-[13px] text-foreground placeholder:text-[var(--rr-text-subtle)]"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => onSearchChange("")}
-              aria-label="Clear filter"
+              aria-label={t("clearFilter")}
               className="absolute right-1.5 inline-flex size-5 cursor-pointer items-center justify-center rounded-[var(--rr-r-4)] text-[var(--rr-text-subtle)] hover:bg-[var(--rr-wash-strong)] hover:text-foreground"
             >
               <X className="size-3.5" />
@@ -140,8 +145,19 @@ export function TitleBar({
         </div>
       </div>
 
-      {/* Right: Theme, Settings, Native-style Window Captions */}
+      {/* Right: Language, Theme, Settings, Native-style Window Captions */}
       <div className="flex items-center gap-0.5">
+        <SimpleTooltip content={t("switchLangTooltip")}>
+          <button
+            type="button"
+            onClick={toggleLang}
+            aria-label={t("switchLangTooltip")}
+            className="mr-0.5 inline-flex h-7 cursor-pointer items-center justify-center rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-wash)] px-2 font-mono text-[11px] font-semibold text-foreground transition-colors hover:bg-[var(--rr-wash-strong)]"
+          >
+            {lang.toUpperCase()}
+          </button>
+        </SimpleTooltip>
+
         <SimpleTooltip content={themeLabel}>
           <Button
             variant="ghost"
@@ -154,23 +170,23 @@ export function TitleBar({
         </SimpleTooltip>
 
         {updateAvailableVersion ? (
-          <SimpleTooltip content={`Update available: v${updateAvailableVersion}`}>
+          <SimpleTooltip content={t("updateAvailable", { version: updateAvailableVersion })}>
             <button
               type="button"
               onClick={onOpenSettings}
-              className="mr-1 inline-flex h-7 cursor-pointer items-center gap-1 rounded-[var(--rr-r-8)] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] px-2 text-[11px] font-medium text-[var(--rr-signal)] transition-colors hover:bg-[var(--rr-signal-wash-hover)]"
+              className="mr-1 inline-flex h-7 cursor-pointer items-center gap-1 rounded-[var(--rr-r-8)] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] px-2 text-[11px] font-medium text-[var(--rr-signal)] transition-colors hover:bg-[var(--rr-selected)]"
             >
-              Update v{updateAvailableVersion}
+              {t("updateBadge", { version: updateAvailableVersion })}
             </button>
           </SimpleTooltip>
         ) : null}
 
-        <SimpleTooltip content="Settings">
+        <SimpleTooltip content={t("settings")}>
           <Button
             variant="ghost"
             size="icon"
             onClick={onOpenSettings}
-            aria-label="Settings"
+            aria-label={t("settings")}
           >
             <Settings />
           </Button>
@@ -179,7 +195,7 @@ export function TitleBar({
         <div className="ml-1 flex items-center">
           <button
             type="button"
-            aria-label="Minimize"
+            aria-label={t("minimize")}
             onClick={() => windowControls.minimize()}
             className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-[var(--rr-r-4)] text-[var(--rr-text-muted)] transition-colors hover:bg-[var(--rr-wash-strong)] hover:text-foreground"
           >
@@ -187,7 +203,7 @@ export function TitleBar({
           </button>
           <button
             type="button"
-            aria-label="Maximize"
+            aria-label={t("maximize")}
             onClick={() => windowControls.toggleMaximize()}
             className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-[var(--rr-r-4)] text-[var(--rr-text-muted)] transition-colors hover:bg-[var(--rr-wash-strong)] hover:text-foreground"
           >
@@ -195,7 +211,7 @@ export function TitleBar({
           </button>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t("close")}
             onClick={() => windowControls.close()}
             className="inline-flex h-8 w-10 cursor-pointer items-center justify-center rounded-[var(--rr-r-4)] text-[var(--rr-text-muted)] transition-colors hover:bg-[var(--rr-danger)] hover:text-white"
           >

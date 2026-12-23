@@ -15,15 +15,15 @@ interface PaletteTone {
 
 // Arke-inspired harmonious OKLCH-balanced flat tones per file category & archive format
 const FORMAT_TONES: Record<string, PaletteTone> = {
-  zip: { body: "#f7caa4", deep: "#df8b4a", band: "#c2410c", ink: "#ffffff", label: "ZIP" },
-  rar: { body: "#e6c3f3", deep: "#b26dd1", band: "#7e22ce", ink: "#ffffff", label: "RAR" },
-  "7z": { body: "#b9e6c7", deep: "#58b878", band: "#15803d", ink: "#ffffff", label: "7Z" },
-  tar: { body: "#e5d5b5", deep: "#c4a46c", band: "#855f23", ink: "#ffffff", label: "TAR" },
-  gz: { body: "#bee3f8", deep: "#63b3ed", band: "#0369a1", ink: "#ffffff", label: "GZ" },
-  zst: { body: "#fde68a", deep: "#eab308", band: "#a16207", ink: "#291a03", label: "ZST" },
-  code: { body: "#c7d2fe", deep: "#818cf8", band: "#3730a3", ink: "#ffffff", label: "SRC" },
-  doc: { body: "#bfdbfe", deep: "#60a5fa", band: "#1d4ed8", ink: "#ffffff", label: "DOC" },
-  img: { body: "#fbcfe8", deep: "#f472b6", band: "#be185d", ink: "#ffffff", label: "IMG" },
+  zip: { body: "#dbeafe", deep: "#60a5fa", band: "#2563eb", ink: "#ffffff", label: "ZIP" },
+  rar: { body: "#ede9fe", deep: "#a78bfa", band: "#7c3aed", ink: "#ffffff", label: "RAR" },
+  "7z": { body: "#dcfce7", deep: "#4ade80", band: "#16a34a", ink: "#ffffff", label: "7Z" },
+  tar: { body: "#fef3c7", deep: "#fbbf24", band: "#d97706", ink: "#ffffff", label: "TAR" },
+  gz: { body: "#e0f2fe", deep: "#38bdf8", band: "#0284c7", ink: "#ffffff", label: "GZ" },
+  zst: { body: "#fef9c3", deep: "#facc15", band: "#ca8a04", ink: "#ffffff", label: "ZST" },
+  code: { body: "#e0e7ff", deep: "#818cf8", band: "#4338ca", ink: "#ffffff", label: "SRC" },
+  doc: { body: "#dbeafe", deep: "#60a5fa", band: "#1d4ed8", ink: "#ffffff", label: "DOC" },
+  img: { body: "#fce7f3", deep: "#f472b6", band: "#be185d", ink: "#ffffff", label: "IMG" },
   data: { body: "#ccfbf1", deep: "#2dd4bf", band: "#0f766e", ink: "#ffffff", label: "DAT" },
   bin: { body: "#e2e8f0", deep: "#94a3b8", band: "#475569", ink: "#ffffff", label: "BIN" },
 };

@@ -3,6 +3,7 @@ import { TooltipProvider } from "@/components/ui/primitives";
 import { TitleBar } from "@/components/TitleBar";
 import { Sidebar, type EntryFilterKind } from "@/components/Sidebar";
 import { Toolbar } from "@/components/Toolbar";
+import { ArchiveStatsStrip } from "@/components/ArchiveStatsStrip";
 import {
   ArchiveTable,
   type DisplayArchiveRow,
@@ -67,9 +68,9 @@ interface HistoryFrame {
   subPath?: string;
 }
 
-const RECENT_STORAGE_KEY = "rustyrar.recentArchives";
-const THEME_STORAGE_KEY = "rustyrar.theme";
-const DENSITY_STORAGE_KEY = "rustyrar.density";
+const RECENT_STORAGE_KEY = "ictc.archive.recentArchives";
+const THEME_STORAGE_KEY = "ictc.archive.theme";
+const DENSITY_STORAGE_KEY = "ictc.archive.density";
 
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -148,7 +149,7 @@ export function App() {
     enabled: false,
     executable: null,
   });
-  const [appVersion, setAppVersion] = useState("0.3.1");
+  const [appVersion, setAppVersion] = useState("1.0.0");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -334,7 +335,11 @@ export function App() {
 
         if (startupAction) {
           setStandaloneMode(true);
-          if (startupAction.kind === "extractHere" || startupAction.kind === "extractToFolder") {
+          if (
+            startupAction.kind === "extractHere" ||
+            startupAction.kind === "extractToFolder" ||
+            startupAction.kind === "extractSmart"
+          ) {
             const archivePath = startupAction.archivePath;
             activeArchiveRef.current = archivePath;
             const parent = dirname(archivePath);
@@ -342,7 +347,11 @@ export function App() {
               void openDiskFolder(parent);
             }
             const target: ExtractTarget =
-              startupAction.kind === "extractHere" ? { mode: "here" } : { mode: "to_folder" };
+              startupAction.kind === "extractHere"
+                ? { mode: "here" }
+                : startupAction.kind === "extractSmart"
+                  ? { mode: "smart" }
+                  : { mode: "to_folder" };
             const destLabel =
               startupAction.kind === "extractHere"
                 ? parent
@@ -603,7 +612,9 @@ export function App() {
           ? target.path
           : target.mode === "here"
             ? parent
-            : `${parent}\\${stripArchiveExtension(basename(archivePath))}`;
+            : target.mode === "smart"
+              ? parent
+              : `${parent}\\${stripArchiveExtension(basename(archivePath))}`;
       activeArchiveRef.current = archivePath;
       setJobInBackground(false);
       setActiveJobMeta({
@@ -872,8 +883,7 @@ export function App() {
                 }
                 setCreateOpen(true);
               }}
-              onExtractHere={() => runExtract({ mode: "here" })}
-              onExtractToFolder={() => runExtract({ mode: "to_folder" })}
+              onExtractSmart={() => runExtract({ mode: "smart" })}
               onExtractCustom={() => setExtractOpen(true)}
               onTestArchive={runTest}
               onTogglePreview={() => {
@@ -894,6 +904,8 @@ export function App() {
               }}
               busy={activeJobId !== null}
             />
+
+            {listing ? <ArchiveStatsStrip listing={listing} /> : null}
 
             {bannerError ? (
               <div className="flex items-center justify-between border-b border-[var(--rr-line)] bg-[var(--rr-danger-surface)] px-3 py-1.5 text-[12px] text-foreground">
