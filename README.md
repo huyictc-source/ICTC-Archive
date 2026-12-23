@@ -1,179 +1,161 @@
-<p align="center"><img src=".github/assets/logo.png" width="104" alt="RustyRAR logo"></p>
+<p align="center">
+  <img src=".github/assets/logo.png" width="108" alt="ICTC Archive Logo">
+</p>
 
-<h1 align="center">RustyRAR</h1>
-
-<p align="center"><b>A fast, memory-safe archive manager for Windows and Linux.</b><br>
-Written in Rust. <a href="#linux">Build the native Linux app</a>.</p>
+<h1 align="center">ICTC Archive</h1>
 
 <p align="center">
-  <a href="https://github.com/Sujalx77/Rustyrar/releases/latest"><img src="https://img.shields.io/github/v/release/Sujalx77/Rustyrar?label=version&color=c2410c" alt="Latest release"></a>
-  <a href="https://github.com/Sujalx77/Rustyrar/releases"><img src="https://img.shields.io/github/downloads/Sujalx77/Rustyrar/total?label=downloads&color=c2410c" alt="Total downloads"></a>
-  <a href="https://github.com/Sujalx77/Rustyrar/stargazers"><img src="https://img.shields.io/github/stars/Sujalx77/Rustyrar?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 and 11">
-  <img src="https://img.shields.io/badge/Rust-Tauri%20v2-c2410c" alt="Built with Rust and Tauri v2">
-  <img src="https://img.shields.io/badge/license-MIT-c2410c" alt="MIT license">
+  <b>Phần mềm nén &amp; giải nén miễn phí 100%, tốc độ cao, giao diện phẳng hiện đại mang thương hiệu ICTC.</b><br>
+  Viết bằng Rust + Tauri v2 · Song ngữ Tiếng Việt / English · Không quảng cáo · Không thu thập dữ liệu.
 </p>
 
 <p align="center">
-  <img src=".github/assets/hero.png" alt="RustyRAR browsing a ZIP archive with compression ratios, archive scope filters, and action toolbar">
+  <a href="https://github.com/huyictc-source/ICTC-Archive/releases/latest">
+    <img src="https://img.shields.io/github/v/release/huyictc-source/ICTC-Archive?label=phi%C3%AAn%20b%E1%BA%A3n&color=2563EB" alt="Latest release">
+  </a>
+  <a href="https://github.com/huyictc-source/ICTC-Archive/releases">
+    <img src="https://img.shields.io/github/downloads/huyictc-source/ICTC-Archive/total?label=l%C6%B0%E1%BB%A3t%20t%E1%BA%A3i&color=2563EB" alt="Total downloads">
+  </a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-2563EB" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/Rust-Tauri%20v2-2563EB" alt="Built with Rust and Tauri v2">
+  <img src="https://img.shields.io/badge/Gi%C3%A1-Mi%E1%BB%85n%20ph%C3%AD%20100%25-16A34A" alt="100% Free">
+  <img src="https://img.shields.io/badge/License-MIT-0F172A" alt="MIT license">
 </p>
 
-<div align="center">
+---
 
-### Download
+## Tải xuống miễn phí (Windows x64)
 
-| | Windows x64 |
+| Gói phát hành | Liên kết tải trực tiếp (Bản mới nhất) |
 | --- | --- |
-| **Installer (Recommended)** | [RustyRAR-v0.3.1-windows-x64-setup.exe](https://github.com/Sujalx77/Rustyrar/releases/latest/download/RustyRAR-v0.3.1-windows-x64-setup.exe) |
-| **Portable Bundle** | [RustyRAR-v0.3.1-windows-x64.zip](https://github.com/Sujalx77/Rustyrar/releases/latest/download/RustyRAR-v0.3.1-windows-x64.zip) |
-| **GUI Binary Only** | [rustyrar-desktop.exe](https://github.com/Sujalx77/Rustyrar/releases/latest/download/rustyrar-desktop.exe) |
-| **CLI Binary Only** | [rustyrar.exe](https://github.com/Sujalx77/Rustyrar/releases/latest/download/rustyrar.exe) |
+| **Bộ cài đặt Windows (Khuyên dùng)** | [ICTC-Archive-v1.0.0-windows-x64-setup.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.0.0-windows-x64-setup.exe) |
+| **Bản Portable (Không cần cài đặt)** | [ICTC-Archive-v1.0.0-windows-x64.zip](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.0.0-windows-x64.zip) |
+| **Ứng dụng Desktop (`.exe`)** | [ictc-archive.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ictc-archive.exe) |
+| **Công cụ dòng lệnh CLI (`.exe`)** | [ictc-archive-cli.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ictc-archive-cli.exe) |
 
-[All releases](https://github.com/Sujalx77/Rustyrar/releases) · [SHA-256 checksums](https://github.com/Sujalx77/Rustyrar/releases/latest/download/SHA256SUMS.txt)
+[Tất cả phiên bản](https://github.com/huyictc-source/ICTC-Archive/releases) · [Mã kiểm tra SHA-256](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/SHA256SUMS.txt)
 
-</div>
+> [!TIP]
+> Bộ cài đặt chạy ở phạm vi người dùng (HKCU), **không yêu cầu quyền Administrator (UAC)**, tự động thêm lối tắt Start Menu, tích hợp menu chuột phải Windows Explorer và hỗ trợ **tự động cập nhật 1-nhấp kèm kiểm tra SHA-256**.
 
-> [!IMPORTANT]
-> RustyRAR is published only here on [GitHub Releases](https://github.com/Sujalx77/Rustyrar/releases). The installer runs per-user without requiring administrator privileges, adds Start Menu shortcuts, registers **"Open with RustyRAR"** in Windows Explorer, and supports **in-app one-click updates**.
+---
+
+## Điểm nổi bật của ICTC Archive
 
 <table align="center">
   <tr>
-    <td align="center" width="25%"><h3>8+</h3>archive formats<br><sub>ZIP, RAR, 7Z, TAR, GZ, ZST</sub></td>
-    <td align="center" width="25%"><h3>1 MB</h3>buffered ZIP I/O<br><sub>+ Rayon &amp; multi-threaded Zstd</sub></td>
-    <td align="center" width="25%"><h3>AES-256</h3>encrypted archives<br><sub>create &amp; extract safely</sub></td>
-    <td align="center" width="25%"><h3>0</h3>ads, popups, or telemetry<br><sub>free and open source</sub></td>
+    <td align="center" width="25%"><h3>Miễn phí 100%</h3>Không quảng cáo, không pop-up mua bản quyền, mã nguồn mở MIT</td>
+    <td align="center" width="25%"><h3>Giải nén đa luồng</h3>Lập lịch LPT + Rayon work-stealing &amp; bộ đệm 1 MB tối ưu CPU</td>
+    <td align="center" width="25%"><h3>Nén siêu sâu</h3>Hỗ trợ mức <b>Ultra</b>, 7z LZMA2 preset &amp; thuật toán <b>ZIP-Zstd</b></td>
+    <td align="center" width="25%"><h3>Flat UI &amp; Song ngữ</h3>Giao diện phẳng ICTC Blue, 3 theme &amp; chuyển nhanh Việt / Anh</td>
   </tr>
 </table>
 
-## Standalone Extraction Box
+### Tính năng chính
+- **Giao diện phẳng hiện đại (Flat Design):** Thiết kế theo chuẩn hệ thống màu **ICTC Cobalt Blue (`#2563EB`)**, 3 chế độ hiển thị (**Sáng**, **Tối**, **Xám dịu**), dải thống kê KPI trực quan hiển thị dung lượng gốc, dung lượng sau nén và tỉ lệ tiết kiệm (%).
+- **Song ngữ Tiếng Việt / English:** Mặc định Tiếng Việt dễ dùng, chuyển nhanh giữa `VI` và `EN` ngay trên thanh tiêu đề hoặc trong Cài đặt.
+- **Giải nén thông minh (Smart Extract):** Tự động phân tích cấu trúc tệp nén — giải nén trực tiếp nếu có duy nhất 1 thư mục gốc (tránh lồng thư mục đôi `abc/abc/`), hoặc tự tạo thư mục con nếu bên trong gồm nhiều tệp rời.
+- **Hiệu năng nén & giải nén vượt trội:**
+  - Nâng cấp 5 mức nén: `Store`, `Fast`, `Normal`, `Maximum`, và **`Ultra`**.
+  - Áp dụng đúng preset **LZMA2** cho `.7z` theo từng mức nén.
+  - Bổ sung tùy chọn **ZIP-Zstd** (nén nhỏ hơn và giải nén nhanh vượt trội) bên cạnh **Deflate** chuẩn tương thích 100% Windows Explorer.
+  - Giải nén `.zip` đa luồng theo thứ tự **LPT (Longest-Processing-Time-First)** với work-stealing động tránh nghẽn luồng trên tệp lớn.
+- **Xem trước nhanh (Quick Look):** Xem trực tiếp văn bản, mã nguồn, hình ảnh hoặc hex dump ngay trong tệp nén trước khi giải nén.
+- **Bảo mật chuẩn công nghiệp:** Mã hóa **AES-256** cho `.zip` và `.7z`; tự động chặn tấn công **Zip-Slip** (`..`, đường dẫn UNC, ký tự NUL, tên thiết bị Windows, symlink thoát thư mục).
+- **Tích hợp Windows Explorer & Hộp tiến trình độc lập:** Nhấp chuột phải vào tệp nén để chọn **Smart Extract**, **Extract Here**, **Extract to Folder** hoặc **Compress with ICTC Archive** với hộp tiến trình gọn nhẹ hiển thị tốc độ (MB/s), ETA, Tạm dừng/Tiếp tục và Chạy nền.
+- **Tự động cập nhật phiên bản mới:** Tự động kiểm tra bản phát hành mới từ GitHub Releases khi khởi động, hiển thị huy hiệu cập nhật trên thanh tiêu đề, tải bộ cài, xác thực **SHA-256** và cài đặt đè tự động trong 1 nhấp chuột.
 
-Right-click any archive in Windows Explorer and choose **Extract Here**, **Extract to Folder**, or **Compress with RustyRAR** to launch a compact, WinRAR-style progress box without opening the full window — complete with **Elapsed time**, **Time left (ETA)**, live **Speed**, **Background**, **Pause / Resume**, and **Cancel**.
+---
 
-<p align="center">
-  <img src=".github/assets/extract-box.png" width="44%" alt="RustyRAR standalone compact extraction progress window">
-  &nbsp;&nbsp;
-  <img src=".github/assets/extract-done.png" width="44%" alt="RustyRAR standalone extraction completed window">
-</p>
+## Định dạng hỗ trợ
 
-## Why RustyRAR
-
-- **Clean, non-freezing UI.** Compression, extraction, previews, and integrity checks run off the UI thread with instant **Pause / Resume** and cooperative **Cancel**.
-- **Built-in one-click updates.** RustyRAR checks GitHub Releases silently on startup, notifies you in the title bar when a new version is available, and updates itself in-place from **Settings -> Updates**.
-- **Supported archives only.** The disk browser hides unrelated files (images, videos, etc.) so folders stay focused on archives you can open and extract.
-- **Quick Look preview.** Inspect text, source code, images, or binary hex dumps right inside an archive before extracting.
-- **Drag and drop both ways.** Drop archives to open them, drop files/folders to compress them, or drag selected archive entries straight out to Windows Explorer.
-- **Zip-Slip protection.** Every extracted path is strictly sanitized against `..`, drive letters, UNC paths, NUL bytes, Windows reserved device names, and escaping symlinks.
-- **Native Windows shell integration.** Reversible per-user (HKCU) right-click menu entries (**Open with RustyRAR**, **Extract Here**, **Extract to Folder**, **Compress with RustyRAR**) plus registration inside Windows' native **Open with...** dialog.
-
-## Supported Formats
-
-| Format | Browse & Preview | Extract | Create | AES-256 Encryption |
+| Định dạng | Xem & Xem trước | Giải nén | Tạo tệp nén | Mã hóa AES-256 |
 | --- | :---: | :---: | :---: | :---: |
-| `.zip` | Yes | Yes | Yes | Create & Extract |
-| `.7z` | Yes | Yes | Yes | Create & Extract |
-| `.rar` | Yes | Yes | Extract-only* | Extract |
-| `.tar` | Yes | Yes | Yes | - |
-| `.tar.gz` / `.tgz` | Yes | Yes | Yes | - |
-| `.tar.zst` / `.tzst` | Yes | Yes | Yes | - |
-| `.gz` | Yes | Yes | Yes | - |
-| `.zst` | Yes | Yes | Yes | - |
+| `.zip` (Deflate / Zstd) | Có | Có | Có | Tạo & Giải nén |
+| `.7z` (LZMA2) | Có | Có | Có | Tạo & Giải nén |
+| `.rar` | Có | Có | Chỉ giải nén* | Giải nén |
+| `.tar` | Có | Có | Có | — |
+| `.tar.gz` / `.tgz` | Có | Có | Có | — |
+| `.tar.zst` / `.tzst` | Có | Có | Có | — |
+| `.gz` | Có | Có | Có | — |
+| `.zst` | Có | Có | Có | — |
 
-<sub>*RAR creation uses a proprietary format; use `.7z` or `.zip` when creating archives.</sub>
+<sub>*Định dạng tạo `.rar` là định dạng độc quyền; hãy dùng `.7z` (LZMA2 Ultra) hoặc `.zip` (Zstd/Deflate) để tạo tệp nén mới miễn phí với tỉ lệ nén cao hơn.</sub>
 
-## Desktop vs CLI
+---
 
-Both executables share the same Rust engine (`rustyrar-core`):
+## Sử dụng dòng lệnh (CLI)
 
-- **`rustyrar-desktop.exe`** — Visual desktop explorer, preview pane, drag-and-drop, standalone extraction box, themes (Light / Dark / Soft Gray), and built-in updater.
-- **`rustyrar.exe`** — Fast, zero-dependency terminal CLI for scripts and automation.
+Công cụ `ictc-archive-cli.exe` dùng chung lõi Rust với bản Desktop, phù hợp cho script và tự động hóa:
 
 ```powershell
-rustyrar.exe list bundle.zip
-rustyrar.exe create backup.zip .\folder --level maximum --password "secret"
-rustyrar.exe extract bundle.7z --to-folder
-rustyrar.exe extract bundle.rar --here
-rustyrar.exe test bundle.zip
+# Xem danh sách tệp bên trong kho lưu trữ
+ictc-archive-cli.exe list backup.zip
+
+# Nén thư mục với mức Ultra và thuật toán ZIP-Zstd + mã hóa AES-256
+ictc-archive-cli.exe create backup.zip .\project --level ultra --zip-method zstd --password "secret"
+
+# Nén 7z mức Ultra (LZMA2 preset 9)
+ictc-archive-cli.exe create archive.7z .\data --level ultra
+
+# Giải nén thông minh (Smart Extract)
+ictc-archive-cli.exe extract bundle.zip --smart
+
+# Giải nén tại đây / vào thư mục
+ictc-archive-cli.exe extract bundle.rar --here
+ictc-archive-cli.exe extract bundle.7z --to-folder
+
+# Kiểm tra tính toàn vẹn tệp nén
+ictc-archive-cli.exe test backup.zip
 ```
 
-## Workspace Layout
+---
+
+## Kiến trúc mã nguồn
 
 ```text
-crates/rustyrar-core   Standalone Rust archive, encryption & security engine
-crates/rustyrar-cli    Standalone command-line tool (rustyrar.exe)
-desktop/               Tauri v2 + React + TypeScript + Tailwind + shadcn/ui + GSAP GUI
-scripts/               NSIS Windows installer & HKCU context menu scripts
-design-system/         Color, spacing, and typography tokens
-docs/                  Brand guidelines
+crates/rustyrar-core      Lõi nén, giải nén đa luồng, mã hóa AES-256 & bảo vệ Zip-Slip (Rust)
+crates/rustyrar-cli       Công cụ dòng lệnh ictc-archive-cli.exe
+desktop/                  Ứng dụng Desktop Windows (Tauri v2 + React 19 + TypeScript + Tailwind v4)
+design-system/            Hệ thống Flat Design Tokens thương hiệu ICTC Archive
+docs/                     Tài liệu thương hiệu, thiết kế kiến trúc và kế hoạch triển khai
+scripts/                  Bộ cài NSIS (installer.nsi), menu chuột phải HKCU và script sinh icon
+.github/workflows/        CI kiểm thử tự động & Release tự động đóng gói Windows x64
 ```
 
-## Building from Source
+---
 
-### Linux
+## Tự biên dịch từ mã nguồn (Windows)
 
-The native desktop app uses eframe on Wayland or X11. It has its own Cargo
-workspace. Build it from the repository root with stable Rust, a C/C++ toolchain,
-pkg-config and the development files for bzip2 and xkbcommon. At runtime use
-an OpenGL driver and xdg-desktop-portal with a file chooser backend (e.g.
-xdg-desktop-portal-kde on Plasma). Windows Explorer integration and the Windows
-installer updater are unavailable on Linux.
-
-```sh
-cargo build --release --locked --manifest-path crates/rustyrar-native/Cargo.toml
-cargo build --release --locked -p rustyrar-cli
-crates/rustyrar-native/target/release/rustyrar-desktop
-```
-
-For optional desktop integration, ensure `~/.local/bin` is on your desktop
-session's PATH. These commands add a launcher and an **Open With** entry.
-
-```sh
-install -Dm755 crates/rustyrar-native/target/release/rustyrar-desktop ~/.local/bin/rustyrar-desktop
-install -Dm755 target/release/rustyrar ~/.local/bin/rustyrar
-install -Dm644 desktop/src-tauri/icons/128x128.png ~/.local/share/icons/hicolor/128x128/apps/dev.rustyrar.app.png
-install -Dm644 scripts/dev.rustyrar.app.desktop ~/.local/share/applications/dev.rustyrar.app.desktop
-update-desktop-database ~/.local/share/applications
-```
-
-Run the core tests and, in a graphical session, the native ZIP round-trip test.
-The latter opens and closes two progress windows.
-
-```sh
-cargo test --locked -p rustyrar-core -p rustyrar-cli
-cargo test --release --locked --manifest-path crates/rustyrar-native/Cargo.toml --test linux -- --ignored
-```
-
-### Windows (Tauri)
-
-Requires Windows 10/11, Rust (stable), Node.js, and optionally NSIS 3.x for the installer:
+Yêu cầu: Windows 10/11, Rust (stable), Node.js 20+, và tùy chọn NSIS 3.x để đóng gói bộ cài.
 
 ```powershell
+# 1. Build giao diện React/Vite
 cd desktop
-npm install
+npm ci
 npm run build
 cd ..
+
+# 2. Chạy toàn bộ unit test & roundtrip test
 cargo test --workspace
+
+# 3. Biên dịch bản phát hành (Desktop + CLI)
 cargo build --release -p rustyrar-cli -p rustyrar-desktop
+
+# 4. Đóng gói bộ cài Windows (tùy chọn, cần NSIS)
 makensis scripts\installer.nsi
 ```
-## Star History
 
-<a href="https://www.star-history.com/?repos=sujalx77%2Frustyrar&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sujalx77/rustyrar&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=sujalx77/rustyrar&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=sujalx77/rustyrar&type=date&legend=top-left" />
- </picture>
-</a>
+---
 
-## Privacy
+## Quyền riêng tư & An toàn
 
-RustyRAR runs 100% offline with zero accounts, analytics, or telemetry. It connects online only to check `github.com/Sujalx77/Rustyrar/releases/latest` for updates (and to download the official installer when you click **Update now**).
+ICTC Archive hoạt động **100% ngoại tuyến**, không tài khoản, không quảng cáo, không theo dõi người dùng. Ứng dụng chỉ kết nối internet khi kiểm tra phiên bản mới tại `github.com/huyictc-source/ICTC-Archive/releases/latest` (và tải bộ cài chính thức kèm kiểm tra SHA-256 khi bạn nhấn **Cập nhật ngay**).
 
-## Acknowledgements
+---
 
-UI structure, spacing rhythm, and surface tokens are inspired by [Arke](https://github.com/Koimsurai/Arke). Built with Rust, Tauri v2, React, Tailwind CSS, shadcn/ui, GSAP, `zip`, `flate2`, `tar`, `sevenz-rust`, `zstd`, `unrar`, and `rayon`.
+## Bản quyền & Ghi nhận (License & Credits)
 
-## Author & License
-
-- **Author:** [Sujalx7](https://github.com/Sujalx77)
-- **License:** MIT
+- **Thương hiệu & Phát triển:** [ICTC](https://github.com/huyictc-source/ICTC-Archive)
+- **Giấy phép:** MIT License — Miễn phí hoàn toàn cho mục đích cá nhân và doanh nghiệp.
+- **Ghi nhận nguồn mở:** Dự án được phát triển và nâng cấp từ nền tảng mã nguồn mở [RustyRAR](https://github.com/Sujalx77/Rustyrar) của tác giả Sujalx7 (giấy phép MIT), sử dụng các thư viện Rust (`zip`, `sevenz-rust`, `zstd`, `flate2`, `tar`, `unrar`, `rayon`), Tauri v2, React, Tailwind CSS và Radix UI.
