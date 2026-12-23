@@ -1,48 +1,53 @@
-# RustyRAR Brand Guidelines v1.0
+# ICTC Archive Brand Guidelines v1.0
 
 ## Quick Reference
-- **Primary Color:** `#C2410C` (Light) / `#FB923C` (Dark) — Rust Signal Orange (aligned with Arke)
-- **Secondary Neutral Ramp:** Fluent Graphite (`#F3F3F3` / `#FBFBFB` Light, `#101012` / `#18191B` Dark, `#1C1C1C` / `#272727` Soft Gray)
-- **Primary Font:** `'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif`
+- **Product Name:** ICTC Archive
+- **Brand:** ICTC
+- **Primary Color:** `#2563EB` (Light) / `#60A5FA` (Dark & Soft Slate) — ICTC Cobalt Blue
+- **Archive Accent:** `#D97706` (Light) / `#F59E0B` (Dark) — Archive Amber
+- **Neutral Ramp:** Modern Slate (`#F8FAFC` / `#FFFFFF` Light, `#0B0F19` / `#111827` Dark, `#1A1F2C` / `#232938` Soft Slate)
+- **Primary Font:** `'Segoe UI Variable Text', 'Inter', 'Segoe UI', system-ui, sans-serif`
 - **Monospace Font:** `'Cascadia Mono', 'Cascadia Code', Consolas, monospace`
-- **Voice:** Direct, exact, calm, ad-free
+- **Style:** Flat Design (2D, crisp 1px hairline borders, zero drop-shadow clutter, zero decorative gradients)
+- **Voice:** Direct, calm, trustworthy, 100% free (Vietnamese & English)
 
 ## 1. Color Palette
 
-### Primary Signal Colors
+### Primary Brand Colors
 | Name | Light Hex | Dark Hex | Usage |
 |------|-----------|----------|-------|
-| Rust Signal | `#C2410C` | `#FB923C` | Primary actions (Extract, Create Archive), progress bars, active row selection |
-| On Signal | `#FFFFFF` | `#1A0F0A` | Text/icons inside primary filled controls |
-| Signal Line | `#C2410C` | `#FB923C` | Keyboard cursor outline, focused input borders |
+| ICTC Cobalt | `#2563EB` | `#60A5FA` | Primary actions (Smart Extract, Create Archive), progress bars, active row selection |
+| On Primary | `#FFFFFF` | `#0B1120` | Text/icons inside primary filled controls |
+| Focus Ring | `#2563EB` | `#60A5FA` | Keyboard cursor outline, focused input borders |
+| Archive Amber | `#D97706` | `#F59E0B` | Archive/folder accent, encrypted lock badge, zipper latch mark |
 
 ### Semantic Status Colors
 | Name | Light Hex | Dark Hex | Usage |
 |------|-----------|----------|-------|
-| Danger | `#C4314B` | `#F07A8C` | Destructive actions, checksum or path errors |
-| Danger Surface | `#FDE7E9` | `#331E20` | Error banner background (text remains neutral primary) |
-| Synced / Verified | `#107C10` | `#6CCB5F` | Archive test pass, verified checksum, encrypted shield |
-| Changed / Encrypted | `#875000` | `#F2C661` | Password-locked archive indicator |
+| Danger | `#DC2626` | `#F87171` | Destructive actions, checksum or Zip-Slip errors |
+| Danger Surface | `#FEF2F2` | `#2B1418` | Error banner background |
+| Verified / Success | `#16A34A` | `#4ADE80` | Archive integrity pass, verified SHA-256 update, high compression savings |
+| Warning / Encrypted | `#D97706` | `#FBBF24` | Password-locked archive indicator |
 
 ### Neutral Surfaces & Ink
-| Role | Light | Dark (Near-Black) | Soft Gray (Classic Dark) |
-|------|-------|-------------------|--------------------------|
-| Frame / Ground | `#F3F3F3` | `#101012` | `#1C1C1C` |
-| Paper / Sheet | `#FBFBFB` | `#18191B` | `#272727` |
-| Overlay / Dialog | `#FFFFFF` | `#222326` | `#353535` |
-| Primary Ink | `#1B1B1B` | `#CDD0D5` | `#F3F3F3` |
-| Hairline (`line`) | `rgba(27,27,27,0.10)` | `rgba(205,208,213,0.08)` | `rgba(243,243,243,0.09)` |
-| Strong Line | `rgba(27,27,27,0.22)` | `rgba(205,208,213,0.16)` | `rgba(243,243,243,0.20)` |
+| Role | Light | Dark (Deep Slate) | Soft Slate |
+|------|-------|-------------------|------------|
+| Frame / Ground | `#F8FAFC` | `#0B0F19` | `#1A1F2C` |
+| Paper / Sheet | `#FFFFFF` | `#111827` | `#232938` |
+| Overlay / Dialog | `#FFFFFF` | `#1E293B` | `#2D3548` |
+| Primary Ink | `#0F172A` | `#F1F5F9` | `#F1F5F9` |
+| Muted Ink | `#475569` | `#94A3B8` | `#A1ACC0` |
+| Hairline Border | `#E2E8F0` | `rgba(148,163,184,0.16)` | `rgba(226,232,240,0.14)` |
+| Strong Border | `#CBD5E1` | `rgba(148,163,184,0.28)` | `rgba(226,232,240,0.26)` |
 
-## 2. Typography
-- Tabular numerals (`font-variant-numeric: tabular-nums`) are mandatory on all file sizes, packed sizes, compression ratios, speeds (MB/s), and elapsed timers.
-- Sentence case everywhere. No tracked-out uppercase section headers, no exclamation marks in UI copy, no ellipses except on commands that open a dialog before acting (`Extract to…`, `New archive…`).
+## 2. Typography & Numbers
+- Mandatory `font-variant-numeric: tabular-nums` on file sizes, packed sizes, compression ratios, speeds (MB/s), and elapsed/ETA timers.
+- Sentence case everywhere. No ALL-CAPS tracking headers, no promotional exclamation marks.
 
 ## 3. Logo & Mark
-- Flat geometric archive-box mark with interlocking rust band and zipper latch, rendered in solid monochrome or Rust Signal `#C2410C` / `#FB923C` without gradients, glows, or drop-shadows.
+- Flat geometric rounded-square tile in ICTC Cobalt `#2563EB` containing a crisp white archive box, vertical zipper track, and Archive Amber `#F59E0B` pull latch — no gradients, glows, or drop shadows.
 
-## 4. Voice & Tone
-- **We Are:** Crisp, factual, responsive, predictable.
-- **We Are Not:** Promotional, noisy, cluttered with upsells or fake telemetry.
-- **Button Labels:** Verb + Object (`Extract here`, `Extract to…`, `Create archive`, `Test integrity`, `Cancel`).
-- **Errors:** State exact archive/entry cause and next recovery action (`Incorrect password for secret.7z. Re-enter password or skip entry.`).
+## 4. Bilingual Voice & Tone (Tiếng Việt / English)
+- **We Are:** Crisp, helpful, transparent, 100% free forever.
+- **We Are Not:** Ad-supported, nagware, cluttered, or vague.
+- **Action Labels:** Clear Verb + Object (`Giải nén thông minh` / `Smart extract`, `Giải nén tới…` / `Extract to…`, `Tạo tệp nén` / `New archive`, `Kiểm tra` / `Test`).

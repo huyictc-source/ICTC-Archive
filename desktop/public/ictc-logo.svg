@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <!-- Flat ICTC Archive Mark: Cobalt Blue rounded tile + crisp white archive layers + amber zipper latch -->
+  <rect x="16" y="16" width="224" height="224" rx="44" fill="#2563EB"/>
+  <!-- Top folder tab -->
+  <path d="M56 76C56 67.1634 63.1634 60 72 60H112L128 76H184C192.837 76 200 83.1634 200 92V104H56V76Z" fill="#DBEAFE"/>
+  <!-- Main flat archive box -->
+  <rect x="56" y="96" width="144" height="100" rx="14" fill="#FFFFFF"/>
+  <!-- Vertical zipper track -->
+  <rect x="118" y="96" width="20" height="62" fill="#2563EB"/>
+  <!-- Zipper teeth (flat geometric ticks) -->
+  <rect x="122" y="104" width="6" height="5" rx="1.5" fill="#FFFFFF"/>
+  <rect x="128" y="113" width="6" height="5" rx="1.5" fill="#FFFFFF"/>
+  <rect x="122" y="122" width="6" height="5" rx="1.5" fill="#FFFFFF"/>
+  <rect x="128" y="131" width="6" height="5" rx="1.5" fill="#FFFFFF"/>
+  <rect x="122" y="140" width="6" height="5" rx="1.5" fill="#FFFFFF"/>
+  <!-- Amber zipper pull latch -->
+  <rect x="114" y="154" width="28" height="26" rx="7" fill="#F59E0B"/>
+  <rect x="123" y="163" width="10" height="8" rx="3" fill="#FFFFFF"/>
+</svg>

@@ -1,0 +1,193 @@
+/* ==========================================================================
+ * ICTC Archive — Flat Design System Tokens (UI/UX Pro Max)
+ * Style: Modern Flat Design (2D, crisp 1px borders, zero drop-shadow clutter)
+ * Brand: ICTC Cobalt Blue (#2563EB Light / #60A5FA Dark) + Archive Amber
+ * ========================================================================== */
+
+:root {
+  /* --- Layer 1: Primitives (Light Theme default) --- */
+  --rr-raw-ground: #f8fafc;
+  --rr-raw-surface: #ffffff;
+  --rr-raw-overlay: #ffffff;
+  --rr-raw-ink: #0f172a;
+  --rr-raw-signal: #2563eb;
+  --rr-raw-signal-hover: #1d4ed8;
+  --rr-raw-signal-pressed: #1e40af;
+  --rr-raw-on-signal: #ffffff;
+  --rr-raw-accent: #d97706;
+  --rr-raw-danger: #dc2626;
+  --rr-raw-danger-hover: #b91c1c;
+  --rr-raw-danger-surface: #fef2f2;
+  --rr-raw-synced: #16a34a;
+  --rr-raw-warn: #d97706;
+  --rr-raw-veil: rgba(15, 23, 42, 0.42);
+
+  /* --- Spacing & Sizing (4px base) --- */
+  --rr-s-2: 2px;
+  --rr-s-4: 4px;
+  --rr-s-6: 6px;
+  --rr-s-8: 8px;
+  --rr-s-12: 12px;
+  --rr-s-16: 16px;
+  --rr-s-20: 20px;
+  --rr-s-24: 24px;
+  --rr-s-32: 32px;
+
+  --rr-h-bar: 44px;
+  --rr-h-ctx: 44px;
+  --rr-h-header: 32px;
+  --rr-h-row: 34px;
+  --rr-h-ctl: 32px;
+  --rr-h-ctl-md: 30px;
+  --rr-h-ctl-sm: 26px;
+  --rr-h-ctl-xs: 24px;
+  --rr-sidebar-w: 244px;
+  --rr-rail-w: 52px;
+
+  /* --- Radii (clean flat geometry) --- */
+  --rr-r-4: 4px;
+  --rr-r-8: 6px;
+  --rr-r-12: 10px;
+  --rr-r-full: 999px;
+
+  /* --- Typography --- */
+  --rr-font-ui: 'Segoe UI Variable Text', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --rr-font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
+  --rr-fs-11: 11px;
+  --rr-fs-12: 12px;
+  --rr-fs-13: 13px;
+  --rr-fs-14: 14px;
+  --rr-fs-15: 15px;
+  --rr-fs-20: 20px;
+  --rr-fs-24: 24px;
+
+  /* --- Motion (crisp 150-180ms flat transitions) --- */
+  --rr-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --rr-t-fast: 120ms;
+  --rr-t-menu: 90ms;
+  --rr-t-base: 160ms;
+  --rr-t-exit: 120ms;
+
+  /* --- Flat Elevation (crisp 1px hairlines, minimal modal depth only) --- */
+  --rr-elev-paper: 0 0 0 1px var(--rr-line);
+  --rr-elev-menu: 0 0 0 1px var(--rr-line-strong), 0 4px 12px rgba(15, 23, 42, 0.08);
+  --rr-elev-float: 0 0 0 1px var(--rr-line-strong), 0 6px 16px rgba(15, 23, 42, 0.10);
+  --rr-elev-dialog: 0 0 0 1px var(--rr-line-strong), 0 12px 32px rgba(15, 23, 42, 0.14);
+
+  /* --- Layer 2: Semantic Tokens --- */
+  --rr-frame: var(--rr-raw-ground);
+  --rr-paper: var(--rr-raw-surface);
+  --rr-card: var(--rr-raw-surface);
+  --rr-surface: var(--rr-raw-overlay);
+  --rr-overlay: var(--rr-raw-overlay);
+  --rr-text: var(--rr-raw-ink);
+  --rr-text-muted: #475569;
+  --rr-text-subtle: #64748b;
+  --rr-text-disabled: rgba(15, 23, 42, 0.36);
+  --rr-line: #e2e8f0;
+  --rr-line-strong: #cbd5e1;
+  --rr-wash: #f1f5f9;
+  --rr-wash-strong: #e2e8f0;
+  --rr-signal: var(--rr-raw-signal);
+  --rr-signal-hover: var(--rr-raw-signal-hover);
+  --rr-signal-pressed: var(--rr-raw-signal-pressed);
+  --rr-on-signal: var(--rr-raw-on-signal);
+  --rr-signal-wash: rgba(37, 99, 235, 0.10);
+  --rr-selected: rgba(37, 99, 235, 0.12);
+  --rr-signal-line: var(--rr-raw-signal);
+  --rr-accent: var(--rr-raw-accent);
+  --rr-danger: var(--rr-raw-danger);
+  --rr-danger-hover: var(--rr-raw-danger-hover);
+  --rr-danger-surface: var(--rr-raw-danger-surface);
+  --rr-synced: var(--rr-raw-synced);
+  --rr-warn: var(--rr-raw-warn);
+  --rr-veil: var(--rr-raw-veil);
+  --rr-paper-gap: 4px;
+  --rr-r-paper: 8px;
+
+  /* --- Layer 3: Component Tokens --- */
+  --rr-btn-radius: var(--rr-r-8);
+  --rr-row-radius: var(--rr-r-8);
+  --rr-menu-radius: var(--rr-r-12);
+  --rr-field-bg: var(--rr-wash);
+  --rr-field-bg-focus: var(--rr-surface);
+  --rr-field-border: var(--rr-line);
+  --rr-field-border-focus: var(--rr-signal-line);
+  --rr-keycap-bg: var(--rr-wash-strong);
+}
+
+[data-theme="dark"] {
+  --rr-raw-ground: #0b0f19;
+  --rr-raw-surface: #111827;
+  --rr-raw-overlay: #1e293b;
+  --rr-raw-ink: #f1f5f9;
+  --rr-raw-signal: #60a5fa;
+  --rr-raw-signal-hover: #3b82f6;
+  --rr-raw-signal-pressed: #2563eb;
+  --rr-raw-on-signal: #0b1120;
+  --rr-raw-accent: #f59e0b;
+  --rr-raw-danger: #f87171;
+  --rr-raw-danger-hover: #ef4444;
+  --rr-raw-danger-surface: #2b1418;
+  --rr-raw-synced: #4ade80;
+  --rr-raw-warn: #fbbf24;
+  --rr-raw-veil: rgba(2, 6, 23, 0.65);
+
+  --rr-text-muted: #94a3b8;
+  --rr-text-subtle: #64748b;
+  --rr-text-disabled: rgba(241, 245, 249, 0.34);
+  --rr-line: rgba(148, 163, 184, 0.16);
+  --rr-line-strong: rgba(148, 163, 184, 0.28);
+  --rr-wash: rgba(148, 163, 184, 0.08);
+  --rr-wash-strong: rgba(148, 163, 184, 0.14);
+  --rr-signal-wash: rgba(96, 165, 250, 0.14);
+  --rr-selected: rgba(96, 165, 250, 0.20);
+  --rr-elev-paper: 0 0 0 1px var(--rr-line);
+  --rr-elev-menu: 0 0 0 1px var(--rr-line-strong), 0 8px 24px rgba(0, 0, 0, 0.42);
+  --rr-elev-float: 0 0 0 1px var(--rr-line-strong), 0 10px 28px rgba(0, 0, 0, 0.50);
+  --rr-elev-dialog: 0 0 0 1px var(--rr-line-strong), 0 16px 40px rgba(0, 0, 0, 0.60);
+}
+
+[data-theme="gray"] {
+  --rr-raw-ground: #1a1f2c;
+  --rr-raw-surface: #232938;
+  --rr-raw-overlay: #2d3548;
+  --rr-raw-ink: #f1f5f9;
+  --rr-raw-signal: #60a5fa;
+  --rr-raw-signal-hover: #3b82f6;
+  --rr-raw-signal-pressed: #2563eb;
+  --rr-raw-on-signal: #0b1120;
+  --rr-raw-accent: #f59e0b;
+  --rr-raw-danger: #f87171;
+  --rr-raw-danger-hover: #ef4444;
+  --rr-raw-danger-surface: #3b1c22;
+  --rr-raw-synced: #4ade80;
+  --rr-raw-warn: #fbbf24;
+  --rr-raw-veil: rgba(10, 14, 24, 0.58);
+
+  --rr-text-muted: #a1acc0;
+  --rr-text-subtle: #7f8ca4;
+  --rr-text-disabled: rgba(241, 245, 249, 0.34);
+  --rr-line: rgba(226, 232, 240, 0.14);
+  --rr-line-strong: rgba(226, 232, 240, 0.26);
+  --rr-wash: rgba(226, 232, 240, 0.06);
+  --rr-wash-strong: rgba(226, 232, 240, 0.12);
+  --rr-signal-wash: rgba(96, 165, 250, 0.15);
+  --rr-selected: rgba(96, 165, 250, 0.22);
+  --rr-elev-paper: 0 0 0 1px var(--rr-line);
+  --rr-elev-menu: 0 0 0 1px var(--rr-line-strong), 0 8px 24px rgba(0, 0, 0, 0.38);
+  --rr-elev-float: 0 0 0 1px var(--rr-line-strong), 0 10px 28px rgba(0, 0, 0, 0.44);
+  --rr-elev-dialog: 0 0 0 1px var(--rr-line-strong), 0 16px 40px rgba(0, 0, 0, 0.54);
+}
+
+[data-density="compact"] {
+  --rr-h-row: 26px;
+  --rr-paper-gap: 2px;
+  --rr-r-paper: 6px;
+}
+
+[data-density="comfortable"] {
+  --rr-h-row: 40px;
+  --rr-paper-gap: 8px;
+  --rr-r-paper: 10px;
+}
