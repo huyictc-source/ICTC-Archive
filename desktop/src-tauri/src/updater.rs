@@ -1,6 +1,7 @@
 use serde::Serialize;
+use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -23,6 +24,17 @@ pub struct UpdateInfo {
     pub installer_url: Option<String>,
     pub installer_name: Option<String>,
     pub installer_size: Option<u64>,
+    pub published_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgressEvent {
+    pub stage: String,
+    pub bytes_done: u64,
+    pub bytes_total: u64,
+    pub percent: f64,
+    pub speed_mb_s: f64,
 }
 
 pub fn current_version() -> &'static str {
@@ -101,6 +113,7 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
         .unwrap_or(RELEASES_PAGE_URL)
         .to_owned();
     let notes = json["body"].as_str().unwrap_or("").trim().to_owned();
+    let published_at = json["published_at"].as_str().map(str::to_owned);
 
     let mut installer_url = None;
     let mut installer_name = None;
@@ -133,6 +146,7 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
         installer_url,
         installer_name,
         installer_size,
+        published_at,
     })
 }
 
@@ -147,6 +161,7 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
         installer_url: None,
         installer_name: None,
         installer_size: None,
+        published_at: None,
     })
 }
 
@@ -176,10 +191,14 @@ fn fetch_expected_sha256(installer_url: &str, safe_name: &str) -> Option<String>
 }
 
 #[cfg(windows)]
-pub fn download_and_launch_installer(
+pub fn download_and_launch_installer<F>(
     installer_url: &str,
     installer_name: &str,
-) -> Result<(), String> {
+    on_progress: F,
+) -> Result<(), String>
+where
+    F: Fn(UpdateProgressEvent),
+{
     if !installer_url.starts_with(ALLOWED_DOWNLOAD_PREFIX) {
         return Err("refusing to download update from untrusted URL".to_owned());
     }
@@ -189,28 +208,116 @@ pub fn download_and_launch_installer(
         .filter(|n| n.to_lowercase().ends_with(".exe"))
         .ok_or_else(|| "invalid installer filename".to_owned())?;
 
+    on_progress(UpdateProgressEvent {
+        stage: "downloading".to_owned(),
+        bytes_done: 0,
+        bytes_total: 0,
+        percent: 0.0,
+        speed_mb_s: 0.0,
+    });
+
     let expected_sha = fetch_expected_sha256(installer_url, &safe_name);
 
     let temp_path = std::env::temp_dir().join(&safe_name);
     let temp_str = temp_path.to_string_lossy().replace('\'', "''");
     let url_esc = installer_url.replace('\'', "''");
 
+    // Stream download with .NET HttpClient and emit PROGRESS|<done>|<total>|<speedMbS> lines
     let dl_script = format!(
-        "$ProgressPreference='SilentlyContinue'; \
-         Invoke-WebRequest -Uri '{url_esc}' -OutFile '{temp_str}' -Headers @{{'User-Agent'='ICTC-Archive'}} -UseBasicParsing -TimeoutSec 180"
+        "$ErrorActionPreference='Stop'; \
+         Add-Type -AssemblyName System.Net.Http; \
+         $handler = New-Object System.Net.Http.HttpClientHandler; \
+         $handler.AllowAutoRedirect = $true; \
+         $client = New-Object System.Net.Http.HttpClient($handler); \
+         $client.Timeout = [TimeSpan]::FromSeconds(300); \
+         $client.DefaultRequestHeaders.UserAgent.ParseAdd('ICTC-Archive/1.1'); \
+         $resp = $client.GetAsync('{url_esc}', [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult(); \
+         $resp.EnsureSuccessStatusCode() | Out-Null; \
+         $total = if ($resp.Content.Headers.ContentLength) {{ [int64]$resp.Content.Headers.ContentLength }} else {{ 0 }}; \
+         $inStream = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult(); \
+         $outStream = [System.IO.File]::Create('{temp_str}'); \
+         $buf = New-Object byte[] 65536; \
+         $done = [int64]0; \
+         $sw = [System.Diagnostics.Stopwatch]::StartNew(); \
+         $lastEmit = [int64]0; \
+         try {{ \
+           while (($n = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {{ \
+             $outStream.Write($buf, 0, $n); \
+             $done += $n; \
+             $ms = $sw.ElapsedMilliseconds; \
+             if ($ms - $lastEmit -ge 120) {{ \
+               $spd = if ($ms -gt 0) {{ ($done / 1048576.0) / ($ms / 1000.0) }} else {{ 0.0 }}; \
+               [Console]::Out.WriteLine(('PROGRESS|' + $done + '|' + $total + '|' + $spd.ToString('F2', [System.Globalization.CultureInfo]::InvariantCulture))); \
+               [Console]::Out.Flush(); \
+               $lastEmit = $ms; \
+             }} \
+           }} \
+           $ms = [Math]::Max(1, $sw.ElapsedMilliseconds); \
+           $spd = ($done / 1048576.0) / ($ms / 1000.0); \
+           [Console]::Out.WriteLine(('PROGRESS|' + $done + '|' + $total + '|' + $spd.ToString('F2', [System.Globalization.CultureInfo]::InvariantCulture))); \
+           [Console]::Out.Flush(); \
+         }} finally {{ \
+           $outStream.Dispose(); \
+           $inStream.Dispose(); \
+           $resp.Dispose(); \
+           $client.Dispose(); \
+         }}"
     );
-    let dl = Command::new("powershell.exe")
+
+    let mut child = Command::new("powershell.exe")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &dl_script])
         .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("failed to download update: {e}"))?;
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("failed to start update download: {e}"))?;
 
-    if !dl.status.success() || !temp_path.exists() {
-        let stderr = String::from_utf8_lossy(&dl.stderr);
+    let mut last_done = 0u64;
+    let mut last_total = 0u64;
+    if let Some(stdout) = child.stdout.take() {
+        let reader = BufReader::new(stdout);
+        for line in reader.lines().map_while(Result::ok) {
+            if let Some(rest) = line.strip_prefix("PROGRESS|") {
+                let mut parts = rest.split('|');
+                let done = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+                let total = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+                let speed = parts.next().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+                last_done = done;
+                last_total = total;
+                let percent = if total > 0 {
+                    ((done as f64 / total as f64) * 100.0).clamp(0.0, 100.0)
+                } else {
+                    0.0
+                };
+                on_progress(UpdateProgressEvent {
+                    stage: "downloading".to_owned(),
+                    bytes_done: done,
+                    bytes_total: total,
+                    percent,
+                    speed_mb_s: speed,
+                });
+            }
+        }
+    }
+
+    let status = child
+        .wait_with_output()
+        .map_err(|e| format!("failed waiting for download: {e}"))?;
+
+    if !status.status.success() || !temp_path.exists() {
+        let stderr = String::from_utf8_lossy(&status.stderr);
         return Err(format!("update download failed: {}", stderr.trim()));
     }
 
     // Verify SHA-256 checksum when SHA256SUMS.txt is published alongside the release
+    on_progress(UpdateProgressEvent {
+        stage: "verifying".to_owned(),
+        bytes_done: last_done,
+        bytes_total: last_total.max(last_done),
+        percent: 100.0,
+        speed_mb_s: 0.0,
+    });
+
     if let Some(expected) = expected_sha {
         let hash_script = format!(
             "(Get-FileHash -LiteralPath '{temp_str}' -Algorithm SHA256).Hash.ToLowerInvariant()"
@@ -228,6 +335,14 @@ pub fn download_and_launch_installer(
             ));
         }
     }
+
+    on_progress(UpdateProgressEvent {
+        stage: "installing".to_owned(),
+        bytes_done: last_done,
+        bytes_total: last_total.max(last_done),
+        percent: 100.0,
+        speed_mb_s: 0.0,
+    });
 
     let relaunch_exe = std::env::current_exe()
         .ok()
@@ -252,7 +367,14 @@ pub fn download_and_launch_installer(
 }
 
 #[cfg(not(windows))]
-pub fn download_and_launch_installer(_url: &str, _name: &str) -> Result<(), String> {
+pub fn download_and_launch_installer<F>(
+    _url: &str,
+    _name: &str,
+    _on_progress: F,
+) -> Result<(), String>
+where
+    F: Fn(UpdateProgressEvent),
+{
     Err("one-click update is currently supported on Windows only".to_owned())
 }
 
@@ -264,22 +386,22 @@ mod tests {
     fn semver_comparison_works() {
         assert!(is_newer("1.1.0", "1.0.0"));
         assert!(is_newer("v2.0.0", "1.9.9"));
-        assert!(!is_newer("1.0.0", "1.0.0"));
-        assert!(!is_newer("0.9.9", "1.0.0"));
+        assert!(!is_newer("1.1.0", "1.1.0"));
+        assert!(!is_newer("1.0.0", "1.1.0"));
     }
 
     #[test]
     fn sha256_sum_parsing_works() {
         let sample = "\
-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ICTC-Archive-v1.0.0-windows-x64-setup.exe
-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *ICTC-Archive-v1.0.0-windows-x64.zip
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ICTC-Archive-v1.1.0-windows-x64-setup.exe
+0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *ICTC-Archive-v1.1.0-windows-x64.zip
 ";
         assert_eq!(
-            parse_sha256_for_file(sample, "ICTC-Archive-v1.0.0-windows-x64-setup.exe").as_deref(),
+            parse_sha256_for_file(sample, "ICTC-Archive-v1.1.0-windows-x64-setup.exe").as_deref(),
             Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
         );
         assert_eq!(
-            parse_sha256_for_file(sample, "ICTC-Archive-v1.0.0-windows-x64.zip").as_deref(),
+            parse_sha256_for_file(sample, "ICTC-Archive-v1.1.0-windows-x64.zip").as_deref(),
             Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
         );
         assert_eq!(parse_sha256_for_file(sample, "missing.exe"), None);

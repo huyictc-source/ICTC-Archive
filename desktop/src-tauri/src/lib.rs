@@ -4,9 +4,12 @@ mod updater;
 use context_menu::ContextMenuStatus;
 use updater::UpdateInfo;
 use rustyrar_core::{
-    ArchiveListing, CancelToken, CreateOptions, ExtractOptions, ExtractTarget, OperationSummary,
-    PreviewContent, ProgressEvent, ProgressTracker, RustyRarError, TestSummary, create_archive,
-    extract_archive, list_archive, preview_entry, test_archive,
+    ArchiveListing, BatchExtractOptions, BatchExtractSummary, BenchmarkReport, CancelToken,
+    ConvertOptions, CreateOptions, ExtractOptions, ExtractTarget, FileHashes, JoinSummary,
+    OperationSummary, PreviewContent, ProgressEvent, ProgressTracker, RustyRarError, SplitSummary,
+    TestSummary, batch_extract, compute_file_hashes, convert_archive, create_archive,
+    extract_archive, join_volumes, list_archive, preview_entry, run_benchmark, split_file,
+    test_archive,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -505,8 +508,11 @@ async fn install_update_cmd(
     installer_url: String,
     installer_name: String,
 ) -> Result<(), String> {
+    let app_ev = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        updater::download_and_launch_installer(&installer_url, &installer_name)
+        updater::download_and_launch_installer(&installer_url, &installer_name, |ev| {
+            let _ = app_ev.emit("ictc://update-progress", ev);
+        })
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -514,6 +520,112 @@ async fn install_update_cmd(
     // Exit cleanly so the silent installer can replace the binaries in-place.
     app.exit(0);
     Ok(())
+}
+
+#[tauri::command]
+async fn compute_file_hashes_cmd(path: String) -> Result<FileHashes, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        compute_file_hashes(Path::new(&path)).map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+#[tauri::command]
+async fn split_file_cmd(
+    source: String,
+    output_dir: String,
+    part_size_bytes: u64,
+) -> Result<SplitSummary, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        split_file(Path::new(&source), Path::new(&output_dir), part_size_bytes)
+            .map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+#[tauri::command]
+async fn join_volumes_cmd(
+    first_part: String,
+    output_path: String,
+) -> Result<JoinSummary, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        join_volumes(Path::new(&first_part), Path::new(&output_path)).map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+#[tauri::command]
+fn start_convert_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    options: ConvertOptions,
+) -> Result<u64, CommandError> {
+    let job_id = state.next_job_id.fetch_add(1, Ordering::SeqCst) + 1;
+    let cancel = CancelToken::new();
+    let app_ev = app.clone();
+    let tracker = Arc::new(ProgressTracker::new("create", 0, 0, move |progress| {
+        let _ = app_ev.emit(
+            "rustyrar://progress",
+            JobProgressPayload { job_id, progress },
+        );
+    }));
+    if let Ok(mut jobs) = state.active_jobs.lock() {
+        jobs.insert(
+            job_id,
+            ActiveJob {
+                cancel: cancel.clone(),
+                tracker: Arc::clone(&tracker),
+            },
+        );
+    }
+
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = convert_archive(&options, &tracker, &cancel);
+        finish_job(&app_clone, job_id, result.map(|s| (Some(s), None)));
+    });
+
+    Ok(job_id)
+}
+
+#[tauri::command]
+async fn batch_extract_cmd(
+    options: BatchExtractOptions,
+) -> Result<BatchExtractSummary, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        let cancel = CancelToken::new();
+        let tracker = ProgressTracker::noop("extract");
+        batch_extract(&options, &tracker, &cancel).map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+#[tauri::command]
+async fn run_benchmark_cmd(threads: Option<usize>) -> Result<BenchmarkReport, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        run_benchmark(threads.unwrap_or(0)).map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
 }
 
 #[tauri::command]
@@ -697,6 +809,12 @@ pub fn run_with_action(
             set_window_mode_cmd,
             open_folder_cmd,
             is_archive_file_cmd,
+            compute_file_hashes_cmd,
+            split_file_cmd,
+            join_volumes_cmd,
+            start_convert_cmd,
+            batch_extract_cmd,
+            run_benchmark_cmd,
         ])
         .run(tauri::generate_context!())
     {
