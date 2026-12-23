@@ -3,12 +3,15 @@ import {
   CheckCircle2,
   ChevronRight,
   Eye,
+  FilePlus2,
   FolderArchive,
   FolderOpen,
   FolderOutput,
   Lock,
+  MessageSquareText,
   PackagePlus,
   Sparkles,
+  Trash2,
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,6 +34,9 @@ interface ToolbarProps {
   onExtractSmart: () => void;
   onExtractCustom: () => void;
   onTestArchive: () => void;
+  onAddToZip: () => void;
+  onDeleteFromZip: () => void;
+  onEditComment: () => void;
   onTogglePreview: () => void;
   onEnterPassword: () => void;
   busy: boolean;
@@ -50,6 +56,9 @@ export function Toolbar({
   onExtractSmart,
   onExtractCustom,
   onTestArchive,
+  onAddToZip,
+  onDeleteFromZip,
+  onEditComment,
   onTogglePreview,
   onEnterPassword,
   busy,
@@ -178,6 +187,25 @@ export function Toolbar({
                 <CheckCircle2 data-icon="inline-start" />
                 {t("testArchive")}
               </Button>
+              {listing.format === "zip" ? (
+                <>
+                  <div className="mx-1 h-4 w-px bg-[var(--rr-line)]" />
+                  <Button variant="ghost" size="sm" disabled={busy} onClick={onAddToZip}>
+                    <FilePlus2 data-icon="inline-start" />
+                    {t("addToZipBtn")}
+                  </Button>
+                  {selectedCount > 0 ? (
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={onDeleteFromZip}>
+                      <Trash2 data-icon="inline-start" />
+                      {t("deleteFromZipBtn", { count: selectedCount })}
+                    </Button>
+                  ) : null}
+                  <Button variant="ghost" size="sm" disabled={busy} onClick={onEditComment}>
+                    <MessageSquareText data-icon="inline-start" />
+                    {t("editCommentBtn")}
+                  </Button>
+                </>
+              ) : null}
             </>
           ) : null}
         </div>

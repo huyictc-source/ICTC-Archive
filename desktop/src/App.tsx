@@ -12,17 +12,21 @@ import {
 } from "@/components/ArchiveTable";
 import { PreviewPane } from "@/components/PreviewPane";
 import { OperationCenter, type ActiveJobMeta } from "@/components/OperationCenter";
+import { MessageSquareText } from "lucide-react";
 import {
   CreateArchiveDialog,
   ExtractDialog,
   PasswordDialog,
   SettingsDialog,
+  ZipCommentDialog,
 } from "@/components/Dialogs";
 import { ProToolsDialog } from "@/components/ProToolsDialog";
 import { UpdateModal } from "@/components/UpdateModal";
 import {
+  addToZip,
   cancelJob,
   checkForUpdate,
+  deleteFromZip,
   getAppVersion,
   getContextMenuStatus,
   getQuickPlaces,
@@ -39,11 +43,13 @@ import {
   onWindowFileDrop,
   openFolderInExplorer,
   pickArchiveToOpen,
+  pickFilesOrFolders,
   prepareDragOut,
   previewArchiveEntry,
   setContextMenuEnabled,
   setJobPaused,
   setWindowMode,
+  setZipComment,
   startConvert,
   startCreate,
   startExtract,
@@ -82,8 +88,8 @@ const SKIPPED_VERSION_STORAGE_KEY = "ictc.archive.skippedVersion";
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === "dark" || saved === "gray" || saved === "light") return saved;
-    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    if (saved === "system" || saved === "dark" || saved === "gray" || saved === "light") return saved;
+    return "system";
   });
   const [density, setDensity] = useState<DensityMode>(() => {
     const saved = localStorage.getItem(DENSITY_STORAGE_KEY);
@@ -152,7 +158,9 @@ export function App() {
   } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [proToolsOpen, setProToolsOpen] = useState(false);
+  const [commentDialogOpen, setCommentDialogOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const openAfterExtractRef = useRef<boolean>(false);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(() => {
     return localStorage.getItem(AUTO_UPDATE_STORAGE_KEY) !== "false";
   });
@@ -162,7 +170,7 @@ export function App() {
     enabled: false,
     executable: null,
   });
-  const [appVersion, setAppVersion] = useState("1.1.0");
+  const [appVersion, setAppVersion] = useState("1.2.0");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -173,8 +181,22 @@ export function App() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem(THEME_STORAGE_KEY, theme);
+    const apply = () => {
+      const resolved =
+        theme === "system"
+          ? window.matchMedia?.("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light"
+          : theme;
+      document.documentElement.setAttribute("data-theme", resolved);
+    };
+    apply();
+    if (theme === "system" && window.matchMedia) {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      mq.addEventListener("change", apply);
+      return () => mq.removeEventListener("change", apply);
+    }
   }, [theme]);
 
   useEffect(() => {
@@ -294,6 +316,9 @@ export function App() {
         if (payload.ok && payload.summary && pendingActionRef.current === "open_created") {
           pendingActionRef.current = null;
           openArchive(payload.summary.outputPath);
+        } else if (payload.ok && payload.summary && openAfterExtractRef.current) {
+          openAfterExtractRef.current = false;
+          void openFolderInExplorer(payload.summary.outputPath);
         } else if (!payload.ok && (payload.errorCode === "password_required" || payload.errorCode === "invalid_password")) {
           const pwArchive = activeArchiveRef.current;
           if (pwArchive) {
@@ -786,7 +811,9 @@ export function App() {
   ]);
 
   const cycleTheme = () => {
-    setTheme((t) => (t === "light" ? "dark" : t === "dark" ? "gray" : "light"));
+    setTheme((t) =>
+      t === "system" ? "light" : t === "light" ? "dark" : t === "dark" ? "gray" : "system",
+    );
   };
 
   const selectedSizeSum = useMemo(() => {
@@ -918,6 +945,27 @@ export function App() {
               onExtractSmart={() => runExtract({ mode: "smart" })}
               onExtractCustom={() => setExtractOpen(true)}
               onTestArchive={runTest}
+              onAddToZip={async () => {
+                if (!listing || listing.format !== "zip") return;
+                try {
+                  const files = await pickFilesOrFolders(false);
+                  if (files.length === 0) return;
+                  await addToZip(listing.archivePath, files, "normal", "deflate", archivePassword);
+                  await openArchive(listing.archivePath, archivePassword, false);
+                } catch (err) {
+                  setBannerError(String((err as { message?: string })?.message ?? err));
+                }
+              }}
+              onDeleteFromZip={async () => {
+                if (!listing || listing.format !== "zip" || selectedPaths.size === 0) return;
+                try {
+                  await deleteFromZip(listing.archivePath, Array.from(selectedPaths));
+                  await openArchive(listing.archivePath, archivePassword, false);
+                } catch (err) {
+                  setBannerError(String((err as { message?: string })?.message ?? err));
+                }
+              }}
+              onEditComment={() => setCommentDialogOpen(true)}
               onTogglePreview={() => {
                 if (previewOpen) {
                   setPreviewOpen(false);
@@ -938,6 +986,26 @@ export function App() {
             />
 
             {listing ? <ArchiveStatsStrip listing={listing} /> : null}
+
+            {listing?.comment ? (
+              <div className="flex items-start justify-between gap-2 border-b border-[var(--rr-line)] bg-[var(--rr-wash)] px-3 py-1.5 text-[12px] text-[var(--rr-text-muted)]">
+                <div className="flex min-w-0 items-start gap-2">
+                  <MessageSquareText className="mt-0.5 size-3.5 shrink-0 text-[var(--rr-signal)]" />
+                  <span className="selectable-text line-clamp-2 whitespace-pre-wrap text-foreground">
+                    {listing.comment}
+                  </span>
+                </div>
+                {listing.format === "zip" ? (
+                  <button
+                    type="button"
+                    onClick={() => setCommentDialogOpen(true)}
+                    className="shrink-0 cursor-pointer text-[11px] font-medium text-[var(--rr-signal)] hover:underline"
+                  >
+                    Edit
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
 
             {bannerError ? (
               <div className="flex items-center justify-between border-b border-[var(--rr-line)] bg-[var(--rr-danger-surface)] px-3 py-1.5 text-[12px] text-foreground">
@@ -1111,7 +1179,10 @@ export function App() {
             archivePath={listing.archivePath}
             selectedCount={selectedPaths.size}
             onOpenChange={setExtractOpen}
-            onConfirm={(target, overwrite, pw) => runExtract(target, overwrite, pw ?? archivePassword)}
+            onConfirm={(target, overwrite, pw, openAfter) => {
+              openAfterExtractRef.current = openAfter;
+              void runExtract(target, overwrite, pw ?? archivePassword);
+            }}
           />
         ) : null}
 
@@ -1189,7 +1260,11 @@ export function App() {
         <ProToolsDialog
           open={proToolsOpen}
           activeArchivePath={listing?.archivePath ?? null}
+          activeDiskPath={diskPath}
           onOpenChange={setProToolsOpen}
+          onOpenArchiveFromSearch={(archivePath) => {
+            void openArchive(archivePath);
+          }}
           onStartConvert={async (opts) => {
             setLastOutcome(null);
             setBannerError(null);
@@ -1204,6 +1279,22 @@ export function App() {
             setActiveJobId(jobId);
           }}
         />
+
+        {listing && listing.format === "zip" ? (
+          <ZipCommentDialog
+            open={commentDialogOpen}
+            initialComment={listing.comment ?? ""}
+            onOpenChange={setCommentDialogOpen}
+            onSave={async (nextComment) => {
+              try {
+                await setZipComment(listing.archivePath, nextComment);
+                await openArchive(listing.archivePath, archivePassword, false);
+              } catch (err) {
+                setBannerError(String((err as { message?: string })?.message ?? err));
+              }
+            }}
+          />
+        ) : null}
 
         <UpdateModal
           open={updateModalOpen}

@@ -5,9 +5,11 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type {
   ArchiveListing,
+  ArchiveSearchReport,
   BatchExtractOptions,
   BatchExtractSummary,
   BenchmarkReport,
+  CompressionLevel,
   ContextMenuStatus,
   ConvertOptions,
   CreateOptions,
@@ -23,6 +25,7 @@ import type {
   StartupAction,
   UpdateInfo,
   UpdateProgressEvent,
+  ZipMethod,
 } from "@/types/archive";
 
 export function isTauriRuntime(): boolean {
@@ -122,7 +125,7 @@ export async function setContextMenuEnabled(enabled: boolean): Promise<ContextMe
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "1.1.0";
+  if (!isTauriRuntime()) return "1.2.0";
   return invoke<string>("get_app_version_cmd");
 }
 
@@ -167,6 +170,38 @@ export async function runBatchExtract(options: BatchExtractOptions): Promise<Bat
 
 export async function runBenchmark(threads = 0): Promise<BenchmarkReport> {
   return invoke<BenchmarkReport>("run_benchmark_cmd", { threads });
+}
+
+export async function setZipComment(archivePath: string, comment: string): Promise<void> {
+  return invoke<void>("set_zip_comment_cmd", { archivePath, comment });
+}
+
+export async function addToZip(
+  archivePath: string,
+  inputs: string[],
+  level?: CompressionLevel,
+  zipMethod?: ZipMethod,
+  password?: string | null,
+): Promise<number> {
+  return invoke<number>("add_to_zip_cmd", {
+    archivePath,
+    inputs,
+    level: level ?? null,
+    zipMethod: zipMethod ?? null,
+    password: password ?? null,
+  });
+}
+
+export async function deleteFromZip(archivePath: string, entryPaths: string[]): Promise<number> {
+  return invoke<number>("delete_from_zip_cmd", { archivePath, entryPaths });
+}
+
+export async function findInArchives(
+  folder: string,
+  query: string,
+  recursive = true,
+): Promise<ArchiveSearchReport> {
+  return invoke<ArchiveSearchReport>("find_in_archives_cmd", { folder, query, recursive });
 }
 
 export async function pickMultipleArchives(): Promise<string[]> {

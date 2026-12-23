@@ -11,7 +11,7 @@ export type ArchiveFormat =
 export type CompressionLevel = "store" | "fast" | "normal" | "maximum" | "ultra";
 export type ZipMethod = "deflate" | "zstd";
 
-export type ThemeMode = "light" | "dark" | "gray";
+export type ThemeMode = "system" | "light" | "dark" | "gray";
 export type DensityMode = "compact" | "standard" | "comfortable";
 
 export interface ArchiveEntry {
@@ -38,6 +38,7 @@ export interface ArchiveListing {
   entryCount: number;
   folderCount: number;
   hasEncryptedEntries: boolean;
+  comment?: string | null;
   entries: ArchiveEntry[];
 }
 
@@ -62,6 +63,8 @@ export interface CreateOptions {
   level: CompressionLevel;
   zipMethod?: ZipMethod;
   password: string | null;
+  comment?: string | null;
+  deleteSources?: boolean;
   threads: number;
 }
 
@@ -249,4 +252,21 @@ export interface BenchmarkReport {
   cpuThreads: number;
   rows: BenchmarkRow[];
   totalElapsedMs: number;
+}
+
+export interface ArchiveSearchHit {
+  archivePath: string;
+  entryPath: string;
+  entryName: string;
+  isDir: boolean;
+  size: number;
+  modified: string | null;
+}
+
+export interface ArchiveSearchReport {
+  folder: string;
+  query: string;
+  archivesScanned: number;
+  hits: ArchiveSearchHit[];
+  elapsedMs: number;
 }

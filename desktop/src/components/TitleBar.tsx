@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowUp,
   Minus,
+  Monitor,
   Moon,
   Search,
   Settings,
@@ -54,7 +55,13 @@ export function TitleBar({
 }: TitleBarProps) {
   const { lang, toggleLang, t } = useI18n();
   const themeLabel =
-    theme === "light" ? t("themeLight") : theme === "dark" ? t("themeDark") : t("themeGray");
+    theme === "system"
+      ? t("themeSystem")
+      : theme === "light"
+        ? t("themeLight")
+        : theme === "dark"
+          ? t("themeDark")
+          : t("themeGray");
 
   return (
     <header
@@ -167,7 +174,15 @@ export function TitleBar({
             onClick={onCycleTheme}
             aria-label={themeLabel}
           >
-            {theme === "light" ? <Sun /> : theme === "dark" ? <Moon /> : <Contrast />}
+            {theme === "system" ? (
+              <Monitor />
+            ) : theme === "light" ? (
+              <Sun />
+            ) : theme === "dark" ? (
+              <Moon />
+            ) : (
+              <Contrast />
+            )}
           </Button>
         </SimpleTooltip>
 

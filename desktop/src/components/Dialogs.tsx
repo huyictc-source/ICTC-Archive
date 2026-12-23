@@ -54,6 +54,8 @@ interface CreateArchiveDialogProps {
     level: CompressionLevel;
     zipMethod: ZipMethod;
     password: string | null;
+    comment: string | null;
+    deleteSources: boolean;
     threads: number;
   }) => void;
 }
@@ -83,6 +85,8 @@ export function CreateArchiveDialog({
   const [outputPath, setOutputPath] = useState<string>("");
   const [encrypt, setEncrypt] = useState(false);
   const [password, setPassword] = useState("");
+  const [comment, setComment] = useState("");
+  const [deleteSources, setDeleteSources] = useState(false);
   const [threads, setThreads] = useState<string>("0");
   const [err, setErr] = useState<string | null>(null);
 
@@ -92,6 +96,8 @@ export function CreateArchiveDialog({
     setErr(null);
     setEncrypt(false);
     setPassword("");
+    setComment("");
+    setDeleteSources(false);
     if (initialInputs.length > 0) {
       const first = initialInputs[0];
       const base = basename(first).replace(/\.[^.]+$/, "") || "archive";
@@ -155,9 +161,34 @@ export function CreateArchiveDialog({
       level,
       zipMethod,
       password: encrypt && supportsAes ? password : null,
+      comment: format === "zip" && comment.trim() ? comment.trim() : null,
+      deleteSources,
       threads: Math.max(0, Number.parseInt(threads, 10) || 0),
     });
     onOpenChange(false);
+  };
+
+  const applyProfile = (profile: "compat" | "ultra7z" | "fastzstd" | "secure") => {
+    if (profile === "compat") {
+      handleFormatChange("zip");
+      setLevel("normal");
+      setZipMethod("deflate");
+      setEncrypt(false);
+    } else if (profile === "ultra7z") {
+      handleFormatChange("seven_z");
+      setLevel("ultra");
+      setEncrypt(false);
+    } else if (profile === "fastzstd") {
+      handleFormatChange("zip");
+      setLevel("fast");
+      setZipMethod("zstd");
+      setEncrypt(false);
+    } else if (profile === "secure") {
+      handleFormatChange("zip");
+      setLevel("maximum");
+      setZipMethod("deflate");
+      setEncrypt(true);
+    }
   };
 
   return (
@@ -170,6 +201,25 @@ export function CreateArchiveDialog({
           </DialogHeader>
 
           <FieldGroup className="mt-4">
+            {/* WinRAR-style 1-click Compression Profiles */}
+            <Field>
+              <FieldLabel>{t("profilesLabel")}</FieldLabel>
+              <div className="flex flex-wrap gap-1.5">
+                <Button type="button" size="xs" variant="outline" onClick={() => applyProfile("compat")}>
+                  {t("profileCompat")}
+                </Button>
+                <Button type="button" size="xs" variant="outline" onClick={() => applyProfile("ultra7z")}>
+                  {t("profileUltra7z")}
+                </Button>
+                <Button type="button" size="xs" variant="outline" onClick={() => applyProfile("fastzstd")}>
+                  {t("profileFastZstd")}
+                </Button>
+                <Button type="button" size="xs" variant="outline" onClick={() => applyProfile("secure")}>
+                  {t("profileSecure")}
+                </Button>
+              </div>
+            </Field>
+
             <Field>
               <div className="flex items-center justify-between">
                 <FieldLabel>{t("sourceItems", { count: inputs.length })}</FieldLabel>
@@ -328,6 +378,33 @@ export function CreateArchiveDialog({
               </Field>
             ) : null}
 
+            {format === "zip" ? (
+              <Field>
+                <FieldLabel htmlFor="create-comment">{t("archiveCommentLabel")}</FieldLabel>
+                <Input
+                  id="create-comment"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder={t("archiveCommentPlaceholder")}
+                />
+              </Field>
+            ) : null}
+
+            <Field
+              orientation="horizontal"
+              className="rounded-[var(--rr-r-8)] border border-[var(--rr-line)] px-3 py-2"
+            >
+              <div className="flex flex-col pr-4">
+                <FieldLabel>{t("deleteSourcesLabel")}</FieldLabel>
+                <FieldDescription>{t("deleteSourcesDesc")}</FieldDescription>
+              </div>
+              <Switch
+                checked={deleteSources}
+                onCheckedChange={setDeleteSources}
+                aria-label={t("deleteSourcesLabel")}
+              />
+            </Field>
+
             {err ? (
               <Alert variant="destructive">
                 <AlertCircle className="size-4 shrink-0" />
@@ -355,7 +432,12 @@ interface ExtractDialogProps {
   archivePath: string;
   selectedCount: number;
   onOpenChange: (open: boolean) => void;
-  onConfirm: (target: ExtractTarget, overwrite: boolean, password: string | null) => void;
+  onConfirm: (
+    target: ExtractTarget,
+    overwrite: boolean,
+    password: string | null,
+    openAfterExtract: boolean,
+  ) => void;
 }
 
 export function ExtractDialog({
@@ -369,6 +451,7 @@ export function ExtractDialog({
   const [mode, setMode] = useState<"smart" | "to_folder" | "here" | "custom">("smart");
   const [customDir, setCustomDir] = useState<string>(dirname(archivePath));
   const [overwrite, setOverwrite] = useState(true);
+  const [openAfterExtract, setOpenAfterExtract] = useState(false);
   const [password, setPassword] = useState("");
 
   useEffect(() => {
@@ -393,7 +476,7 @@ export function ExtractDialog({
           : mode === "to_folder"
             ? { mode: "to_folder" }
             : { mode: "custom", path: customDir };
-    onConfirm(target, overwrite, password || null);
+    onConfirm(target, overwrite, password || null, openAfterExtract);
     onOpenChange(false);
   };
 
@@ -458,6 +541,11 @@ export function ExtractDialog({
             <Field orientation="horizontal">
               <FieldLabel>{t("overwriteExisting")}</FieldLabel>
               <Switch checked={overwrite} onCheckedChange={setOverwrite} />
+            </Field>
+
+            <Field orientation="horizontal">
+              <FieldLabel>{t("openAfterExtractLabel")}</FieldLabel>
+              <Switch checked={openAfterExtract} onCheckedChange={setOpenAfterExtract} />
             </Field>
           </FieldGroup>
 
@@ -635,6 +723,7 @@ export function SettingsDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
+                    <SelectItem value="system">{t("themeSystemOpt")}</SelectItem>
                     <SelectItem value="light">{t("themeLightOpt")}</SelectItem>
                     <SelectItem value="dark">{t("themeDarkOpt")}</SelectItem>
                     <SelectItem value="gray">{t("themeGrayOpt")}</SelectItem>
@@ -773,6 +862,74 @@ export function SettingsDialog({
             {t("done")}
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* --- ZIP Comment Editor Dialog --- */
+
+interface ZipCommentDialogProps {
+  open: boolean;
+  initialComment: string;
+  onOpenChange: (open: boolean) => void;
+  onSave: (comment: string) => Promise<void>;
+}
+
+export function ZipCommentDialog({
+  open,
+  initialComment,
+  onOpenChange,
+  onSave,
+}: ZipCommentDialogProps) {
+  const { t } = useI18n();
+  const [text, setText] = useState(initialComment);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) setText(initialComment);
+  }, [open, initialComment]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setSaving(true);
+            try {
+              await onSave(text);
+              onOpenChange(false);
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("commentDialogTitle")}</DialogTitle>
+          </DialogHeader>
+
+          <FieldGroup className="mt-4">
+            <Field>
+              <textarea
+                rows={5}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={t("archiveCommentPlaceholder")}
+                className="w-full rounded-[var(--rr-r-8)] border border-[var(--rr-line-strong)] bg-[var(--rr-surface)] p-2.5 text-[13px] text-foreground placeholder:text-[var(--rr-text-subtle)] focus:border-[var(--rr-signal-line)] focus:outline-none"
+              />
+            </Field>
+          </FieldGroup>
+
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              {t("cancel")}
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {t("commentSave")}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

@@ -10,6 +10,7 @@ import {
   Layers,
   RefreshCw,
   Scissors,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +34,7 @@ import { basename, dirname, formatBytes } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import {
   computeFileHashes,
+  findInArchives,
   joinVolumes,
   pickArchiveToOpen,
   pickFolderDestination,
@@ -45,6 +47,7 @@ import {
 } from "@/lib/tauri";
 import type {
   ArchiveFormat,
+  ArchiveSearchReport,
   BatchExtractSummary,
   BenchmarkReport,
   CompressionLevel,
@@ -56,14 +59,16 @@ import type {
   ZipMethod,
 } from "@/types/archive";
 
-export type ProToolTab = "convert" | "split" | "batch" | "hash" | "benchmark";
+export type ProToolTab = "convert" | "split" | "batch" | "find" | "hash" | "benchmark";
 
 interface ProToolsDialogProps {
   open: boolean;
   initialTab?: ProToolTab;
   activeArchivePath: string | null;
+  activeDiskPath?: string | null;
   onOpenChange: (open: boolean) => void;
   onStartConvert: (opts: ConvertOptions) => Promise<void>;
+  onOpenArchiveFromSearch?: (archivePath: string) => void;
 }
 
 const FORMAT_EXT: Record<ArchiveFormat, string> = {
@@ -89,8 +94,10 @@ export function ProToolsDialog({
   open,
   initialTab = "convert",
   activeArchivePath,
+  activeDiskPath = null,
   onOpenChange,
   onStartConvert,
+  onOpenArchiveFromSearch,
 }: ProToolsDialogProps) {
   const { t } = useI18n();
   const [tab, setTab] = useState<ProToolTab>(initialTab);
@@ -140,10 +147,23 @@ export function ProToolsDialog({
   const [benchReport, setBenchReport] = useState<BenchmarkReport | null>(null);
   const [benchErr, setBenchErr] = useState<string | null>(null);
 
+  // Find in Archives state (WinRAR 7.20+ style + Copy Results)
+  const [findFolder, setFindFolder] = useState("");
+  const [findQuery, setFindQuery] = useState("");
+  const [findRecursive, setFindRecursive] = useState(true);
+  const [findBusy, setFindBusy] = useState(false);
+  const [findReport, setFindReport] = useState<ArchiveSearchReport | null>(null);
+  const [findCopied, setFindCopied] = useState(false);
+  const [findErr, setFindErr] = useState<string | null>(null);
+
   useEffect(() => {
     if (!open) return;
     setTab(initialTab);
+    if (activeDiskPath && !findFolder) {
+      setFindFolder(activeDiskPath);
+    }
     if (activeArchivePath) {
+      if (!findFolder) setFindFolder(dirname(activeArchivePath));
       setConvSrc(activeArchivePath);
       const stripped = activeArchivePath.replace(
         /\.(zip|rar|7z|tar\.gz|tar\.zst|tgz|tzst|tar|gz|zst)$/i,
@@ -160,6 +180,7 @@ export function ProToolsDialog({
     { id: "convert", label: t("tabConvert"), icon: <RefreshCw className="size-3.5" /> },
     { id: "split", label: t("tabSplitJoin"), icon: <Scissors className="size-3.5" /> },
     { id: "batch", label: t("tabBatch"), icon: <Layers className="size-3.5" /> },
+    { id: "find", label: t("tabFind"), icon: <Search className="size-3.5" /> },
     { id: "hash", label: t("tabHash"), icon: <Hash className="size-3.5" /> },
     { id: "benchmark", label: t("tabBenchmark"), icon: <Gauge className="size-3.5" /> },
   ];
@@ -271,6 +292,20 @@ export function ProToolsDialog({
       setBenchErr(String((e as { message?: string })?.message ?? e));
     } finally {
       setBenchBusy(false);
+    }
+  };
+
+  const handleFindRun = async () => {
+    if (!findFolder.trim() || !findQuery.trim()) return;
+    setFindErr(null);
+    setFindBusy(true);
+    try {
+      const res = await findInArchives(findFolder.trim(), findQuery.trim(), findRecursive);
+      setFindReport(res);
+    } catch (e) {
+      setFindErr(String((e as { message?: string })?.message ?? e));
+    } finally {
+      setFindBusy(false);
     }
   };
 
@@ -755,7 +790,127 @@ export function ProToolsDialog({
           </FieldGroup>
         ) : null}
 
-        {/* Tab 4: Hash & Checksum */}
+        {/* Tab 4: Find in Archives (WinRAR 7.20+ style) */}
+        {tab === "find" ? (
+          <FieldGroup className="mt-4">
+            <Field>
+              <FieldLabel>{t("findFolderLabel")}</FieldLabel>
+              <div className="flex gap-2">
+                <Input value={findFolder} onChange={(e) => setFindFolder(e.target.value)} />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={async () => {
+                    const d = await pickFolderDestination(t("findFolderLabel"));
+                    if (d) setFindFolder(d);
+                  }}
+                >
+                  {t("browse")}
+                </Button>
+              </div>
+            </Field>
+
+            <div className="grid grid-cols-[1fr_auto] items-end gap-3">
+              <Field>
+                <FieldLabel>{t("findQueryLabel")}</FieldLabel>
+                <Input
+                  value={findQuery}
+                  onChange={(e) => setFindQuery(e.target.value)}
+                  placeholder={t("findQueryPlaceholder")}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void handleFindRun();
+                    }
+                  }}
+                />
+              </Field>
+              <Button
+                type="button"
+                disabled={findBusy || !findFolder.trim() || !findQuery.trim()}
+                onClick={() => void handleFindRun()}
+              >
+                <Search data-icon="inline-start" />
+                {findBusy ? t("findRunning") : t("findStart")}
+              </Button>
+            </div>
+
+            <Field orientation="horizontal">
+              <FieldLabel>{t("findRecursive")}</FieldLabel>
+              <Switch checked={findRecursive} onCheckedChange={setFindRecursive} />
+            </Field>
+
+            {findReport ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-medium text-foreground">
+                    {t("findSummary", {
+                      hits: findReport.hits.length,
+                      archives: findReport.archivesScanned,
+                      ms: findReport.elapsedMs,
+                    })}
+                  </span>
+                  {findReport.hits.length > 0 ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => {
+                        const text = findReport.hits
+                          .map((h) => `${h.archivePath} :: ${h.entryPath} (${formatBytes(h.size)})`)
+                          .join("\n");
+                        void navigator.clipboard.writeText(text);
+                        setFindCopied(true);
+                        setTimeout(() => setFindCopied(false), 1500);
+                      }}
+                    >
+                      {findCopied ? <Check className="size-3 text-[var(--rr-synced)]" /> : <Copy className="size-3" />}
+                      {findCopied ? t("hashCopied") : t("findCopyResults")}
+                    </Button>
+                  ) : null}
+                </div>
+                <div className="max-h-44 overflow-y-auto rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-wash)] p-1.5 text-[12px]">
+                  {findReport.hits.length === 0 ? (
+                    <div className="px-2 py-2 text-[var(--rr-text-subtle)]">{t("findNoHits")}</div>
+                  ) : (
+                    findReport.hits.map((h, i) => (
+                      <button
+                        key={`${h.archivePath}-${h.entryPath}-${i}`}
+                        type="button"
+                        onClick={() => {
+                          onOpenArchiveFromSearch?.(h.archivePath);
+                          onOpenChange(false);
+                        }}
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[var(--rr-r-4)] px-2 py-1 text-left hover:bg-[var(--rr-wash-strong)]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-mono font-medium text-foreground">
+                            {h.entryPath}
+                          </div>
+                          <div className="truncate text-[11px] text-[var(--rr-text-subtle)]">
+                            {basename(h.archivePath)}
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--rr-text-muted)]">
+                          {h.isDir ? "<DIR>" : formatBytes(h.size)}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            {findErr ? (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{findErr}</span>
+              </Alert>
+            ) : null}
+          </FieldGroup>
+        ) : null}
+
+        {/* Tab 5: Hash & Checksum */}
         {tab === "hash" ? (
           <FieldGroup className="mt-4">
             <Field>
