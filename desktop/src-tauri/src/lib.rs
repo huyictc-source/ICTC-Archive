@@ -4,12 +4,13 @@ mod updater;
 use context_menu::ContextMenuStatus;
 use updater::UpdateInfo;
 use rustyrar_core::{
-    ArchiveListing, BatchExtractOptions, BatchExtractSummary, BenchmarkReport, CancelToken,
-    ConvertOptions, CreateOptions, ExtractOptions, ExtractTarget, FileHashes, JoinSummary,
-    OperationSummary, PreviewContent, ProgressEvent, ProgressTracker, RustyRarError, SplitSummary,
-    TestSummary, batch_extract, compute_file_hashes, convert_archive, create_archive,
-    extract_archive, join_volumes, list_archive, preview_entry, run_benchmark, split_file,
-    test_archive,
+    ArchiveListing, ArchiveSearchReport, BatchExtractOptions, BatchExtractSummary, BenchmarkReport,
+    CancelToken, CompressionLevel, ConvertOptions, CreateOptions, ExtractOptions, ExtractTarget,
+    FileHashes, JoinSummary, OperationSummary, PreviewContent, ProgressEvent, ProgressTracker,
+    RustyRarError, SplitSummary, TestSummary, ZipMethod, add_to_zip, batch_extract,
+    compute_file_hashes, convert_archive, create_archive, delete_from_zip, extract_archive,
+    find_in_archives, join_volumes, list_archive, preview_entry, run_benchmark, set_zip_comment,
+    split_file, test_archive,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -629,6 +630,75 @@ async fn run_benchmark_cmd(threads: Option<usize>) -> Result<BenchmarkReport, Co
 }
 
 #[tauri::command]
+async fn set_zip_comment_cmd(archive_path: String, comment: String) -> Result<(), CommandError> {
+    tokio::task::spawn_blocking(move || {
+        set_zip_comment(Path::new(&archive_path), &comment).map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+#[tauri::command]
+async fn add_to_zip_cmd(
+    archive_path: String,
+    inputs: Vec<String>,
+    level: Option<CompressionLevel>,
+    zip_method: Option<ZipMethod>,
+    password: Option<String>,
+) -> Result<u64, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        let paths: Vec<PathBuf> = inputs.into_iter().map(PathBuf::from).collect();
+        add_to_zip(
+            Path::new(&archive_path),
+            &paths,
+            level.unwrap_or_default(),
+            zip_method.unwrap_or_default(),
+            password.as_deref(),
+        )
+        .map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+#[tauri::command]
+async fn delete_from_zip_cmd(
+    archive_path: String,
+    entry_paths: Vec<String>,
+) -> Result<u64, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        delete_from_zip(Path::new(&archive_path), &entry_paths).map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+#[tauri::command]
+async fn find_in_archives_cmd(
+    folder: String,
+    query: String,
+    recursive: bool,
+) -> Result<ArchiveSearchReport, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        find_in_archives(Path::new(&folder), &query, recursive).map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+#[tauri::command]
 fn set_window_mode_cmd(app: AppHandle, compact: bool) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
@@ -815,6 +885,10 @@ pub fn run_with_action(
             start_convert_cmd,
             batch_extract_cmd,
             run_benchmark_cmd,
+            set_zip_comment_cmd,
+            add_to_zip_cmd,
+            delete_from_zip_cmd,
+            find_in_archives_cmd,
         ])
         .run(tauri::generate_context!())
     {

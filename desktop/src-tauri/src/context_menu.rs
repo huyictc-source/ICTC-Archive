@@ -36,17 +36,25 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let exts = [".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst"];
 
-    if !enable {
+    // Always clean legacy flat keys as well as cascade submenu keys
+    let clean_all = || {
         let _ = hkcu.delete_subkey_all(r"Software\Classes\*\shell\ICTCArchive.Compress");
         let _ = hkcu.delete_subkey_all(r"Software\Classes\Directory\shell\ICTCArchive.Compress");
         let _ = hkcu.delete_subkey_all(r"Software\Classes\Applications\ictc-archive.exe");
         for ext in exts {
+            let _ = hkcu.delete_subkey_all(format!(
+                r"Software\Classes\SystemFileAssociations\{ext}\shell\ICTCArchive"
+            ));
             for suffix in ["Open", "ExtractSmart", "ExtractHere", "ExtractFolder"] {
                 let _ = hkcu.delete_subkey_all(format!(
                     r"Software\Classes\SystemFileAssociations\{ext}\shell\ICTCArchive.{suffix}"
                 ));
             }
         }
+    };
+
+    clean_all();
+    if !enable {
         return Ok(status());
     }
 
@@ -55,37 +63,22 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
     let exe_str = exe_path.to_string_lossy().into_owned();
     let icon_val = format!("{exe_str},0");
 
-    let (compress_file, _) = hkcu
-        .create_subkey(r"Software\Classes\*\shell\ICTCArchive.Compress")
-        .map_err(|e| format!("registry write error: {e}"))?;
-    compress_file
-        .set_value("", &"Compress with ICTC Archive")
-        .map_err(|e| e.to_string())?;
-    compress_file
-        .set_value("Icon", &icon_val)
-        .map_err(|e| e.to_string())?;
-    let (compress_file_cmd, _) = hkcu
-        .create_subkey(r"Software\Classes\*\shell\ICTCArchive.Compress\command")
-        .map_err(|e| e.to_string())?;
-    compress_file_cmd
-        .set_value("", &format!("\"{exe_str}\" create \"%1.zip\" \"%1\""))
-        .map_err(|e| e.to_string())?;
-
-    let (compress_dir, _) = hkcu
-        .create_subkey(r"Software\Classes\Directory\shell\ICTCArchive.Compress")
-        .map_err(|e| e.to_string())?;
-    compress_dir
-        .set_value("", &"Compress with ICTC Archive")
-        .map_err(|e| e.to_string())?;
-    compress_dir
-        .set_value("Icon", &icon_val)
-        .map_err(|e| e.to_string())?;
-    let (compress_dir_cmd, _) = hkcu
-        .create_subkey(r"Software\Classes\Directory\shell\ICTCArchive.Compress\command")
-        .map_err(|e| e.to_string())?;
-    compress_dir_cmd
-        .set_value("", &format!("\"{exe_str}\" create \"%1.zip\" \"%1\""))
-        .map_err(|e| e.to_string())?;
+    // Compress files & directories
+    for target in ["*", "Directory"] {
+        let base = format!(r"Software\Classes\{target}\shell\ICTCArchive.Compress");
+        let (k, _) = hkcu
+            .create_subkey(&base)
+            .map_err(|e| format!("registry write error: {e}"))?;
+        k.set_value("", &"Compress with ICTC Archive")
+            .map_err(|e| e.to_string())?;
+        k.set_value("Icon", &icon_val).map_err(|e| e.to_string())?;
+        let (k_cmd, _) = hkcu
+            .create_subkey(format!(r"{base}\command"))
+            .map_err(|e| e.to_string())?;
+        k_cmd
+            .set_value("", &format!("\"{exe_str}\" create \"%1.zip\" \"%1\""))
+            .map_err(|e| e.to_string())?;
+    }
 
     // Register in Windows "Open with..." menu for supported archive extensions
     let (app_key, _) = hkcu
@@ -111,37 +104,49 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
         supported.set_value(ext, &"").map_err(|e| e.to_string())?;
     }
 
-    for ext in exts {
-        let entries = [
-            ("Open", "Open with ICTC Archive", format!("\"{exe_str}\" \"%1\"")),
-            (
-                "ExtractSmart",
-                "Smart Extract (ICTC Archive)",
-                format!("\"{exe_str}\" extract --smart \"%1\""),
-            ),
-            (
-                "ExtractHere",
-                "Extract Here (ICTC Archive)",
-                format!("\"{exe_str}\" extract --here \"%1\""),
-            ),
-            (
-                "ExtractFolder",
-                "Extract to Folder (ICTC Archive)",
-                format!("\"{exe_str}\" extract --to-folder \"%1\""),
-            ),
-        ];
+    // Clean WinRAR-style Cascade Submenu ("ICTC Archive >") for all archive extensions
+    let sub_items = [
+        ("01_Open", "Open with ICTC Archive", format!("\"{exe_str}\" \"%1\"")),
+        (
+            "02_ExtractSmart",
+            "Smart Extract",
+            format!("\"{exe_str}\" extract --smart \"%1\""),
+        ),
+        (
+            "03_ExtractHere",
+            "Extract Here",
+            format!("\"{exe_str}\" extract --here \"%1\""),
+        ),
+        (
+            "04_ExtractFolder",
+            "Extract to Folder",
+            format!("\"{exe_str}\" extract --to-folder \"%1\""),
+        ),
+    ];
 
-        for (suffix, label, cmd) in entries {
-            let base = format!(
-                r"Software\Classes\SystemFileAssociations\{ext}\shell\ICTCArchive.{suffix}"
-            );
-            let (k, _) = hkcu.create_subkey(&base).map_err(|e| e.to_string())?;
-            k.set_value("", &label).map_err(|e| e.to_string())?;
-            k.set_value("Icon", &icon_val).map_err(|e| e.to_string())?;
-            let (k_cmd, _) = hkcu
-                .create_subkey(format!(r"{base}\command"))
+    for ext in exts {
+        let menu_root =
+            format!(r"Software\Classes\SystemFileAssociations\{ext}\shell\ICTCArchive");
+        let (root_k, _) = hkcu.create_subkey(&menu_root).map_err(|e| e.to_string())?;
+        root_k
+            .set_value("MUIVerb", &"ICTC Archive")
+            .map_err(|e| e.to_string())?;
+        root_k
+            .set_value("Icon", &icon_val)
+            .map_err(|e| e.to_string())?;
+        root_k
+            .set_value("SubCommands", &"")
+            .map_err(|e| e.to_string())?;
+
+        for (sub_id, label, cmd) in &sub_items {
+            let sub_base = format!(r"{menu_root}\shell\{sub_id}");
+            let (sk, _) = hkcu.create_subkey(&sub_base).map_err(|e| e.to_string())?;
+            sk.set_value("MUIVerb", label).map_err(|e| e.to_string())?;
+            sk.set_value("Icon", &icon_val).map_err(|e| e.to_string())?;
+            let (sk_cmd, _) = hkcu
+                .create_subkey(format!(r"{sub_base}\command"))
                 .map_err(|e| e.to_string())?;
-            k_cmd.set_value("", &cmd).map_err(|e| e.to_string())?;
+            sk_cmd.set_value("", cmd).map_err(|e| e.to_string())?;
         }
     }
 

@@ -50,18 +50,40 @@ $appIcon.Dispose()
 $appCmd = $hkcu.CreateSubKey("Software\Classes\Applications\ictc-archive.exe\shell\open\command", $true)
 $appCmd.SetValue("", "`"$ExecutablePath`" `"%1`"")
 $appCmd.Dispose()
-Set-ShellCommand "Software\Classes\Applications\ictc-archive.exe\shell\ICTCArchive.ExtractSmart" "Smart Extract (ICTC Archive)" "`"$ExecutablePath`" extract --smart `"%1`""
-Set-ShellCommand "Software\Classes\Applications\ictc-archive.exe\shell\ICTCArchive.ExtractHere" "Extract Here (ICTC Archive)" "`"$ExecutablePath`" extract --here `"%1`""
-Set-ShellCommand "Software\Classes\Applications\ictc-archive.exe\shell\ICTCArchive.ExtractFolder" "Extract to Folder (ICTC Archive)" "`"$ExecutablePath`" extract --to-folder `"%1`""
 $supKey = $hkcu.CreateSubKey("Software\Classes\Applications\ictc-archive.exe\SupportedTypes", $true)
+
+$subItems = @(
+    @{ Id = "01_Open"; Label = "Open with ICTC Archive"; Cmd = "`"$ExecutablePath`" `"%1`"" },
+    @{ Id = "02_ExtractSmart"; Label = "Smart Extract"; Cmd = "`"$ExecutablePath`" extract --smart `"%1`"" },
+    @{ Id = "03_ExtractHere"; Label = "Extract Here"; Cmd = "`"$ExecutablePath`" extract --here `"%1`"" },
+    @{ Id = "04_ExtractFolder"; Label = "Extract to Folder"; Cmd = "`"$ExecutablePath`" extract --to-folder `"%1`"" }
+)
 
 foreach ($ext in @(".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst")) {
     $supKey.SetValue($ext, "")
-    Set-ShellCommand "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive.Open" "Open with ICTC Archive" "`"$ExecutablePath`" `"%1`""
-    Set-ShellCommand "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive.ExtractSmart" "Smart Extract (ICTC Archive)" "`"$ExecutablePath`" extract --smart `"%1`""
-    Set-ShellCommand "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive.ExtractHere" "Extract Here (ICTC Archive)" "`"$ExecutablePath`" extract --here `"%1`""
-    Set-ShellCommand "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive.ExtractFolder" "Extract to Folder (ICTC Archive)" "`"$ExecutablePath`" extract --to-folder `"%1`""
+    # Remove any legacy flat entries
+    foreach ($legacy in @("Open", "ExtractSmart", "ExtractHere", "ExtractFolder")) {
+        $hkcu.DeleteSubKeyTree("Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive.$legacy", $false)
+    }
+
+    # Create clean Cascade Submenu ("ICTC Archive >")
+    $menuRoot = "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive"
+    $rk = $hkcu.CreateSubKey($menuRoot, $true)
+    $rk.SetValue("MUIVerb", "ICTC Archive")
+    $rk.SetValue("Icon", $icon)
+    $rk.SetValue("SubCommands", "")
+    $rk.Dispose()
+
+    foreach ($item in $subItems) {
+        $sk = $hkcu.CreateSubKey("$menuRoot\shell\$($item.Id)", $true)
+        $sk.SetValue("MUIVerb", $item.Label)
+        $sk.SetValue("Icon", $icon)
+        $sk.Dispose()
+        $ck = $hkcu.CreateSubKey("$menuRoot\shell\$($item.Id)\command", $true)
+        $ck.SetValue("", $item.Cmd)
+        $ck.Dispose()
+    }
 }
 $supKey.Dispose()
 
-Write-Host "Registered ICTC Archive per-user Explorer context menus & Open With (HKCU) using $ExecutablePath"
+Write-Host "Registered ICTC Archive Cascade Submenu & Open With (HKCU) using $ExecutablePath"

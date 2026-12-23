@@ -8,6 +8,7 @@ $subKeys = @(
 )
 
 foreach ($ext in @(".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst")) {
+    $subKeys += "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive"
     $subKeys += "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive.Open"
     $subKeys += "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive.ExtractSmart"
     $subKeys += "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive.ExtractHere"
