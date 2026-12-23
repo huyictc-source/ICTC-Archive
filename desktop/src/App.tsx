@@ -18,6 +18,8 @@ import {
   PasswordDialog,
   SettingsDialog,
 } from "@/components/Dialogs";
+import { ProToolsDialog } from "@/components/ProToolsDialog";
+import { UpdateModal } from "@/components/UpdateModal";
 import {
   cancelJob,
   checkForUpdate,
@@ -33,6 +35,7 @@ import {
   nativeStartDragOut,
   onJobFinished,
   onJobProgress,
+  onUpdateProgress,
   onWindowFileDrop,
   openFolderInExplorer,
   pickArchiveToOpen,
@@ -41,6 +44,7 @@ import {
   setContextMenuEnabled,
   setJobPaused,
   setWindowMode,
+  startConvert,
   startCreate,
   startExtract,
   startTest,
@@ -60,6 +64,7 @@ import type {
   QuickPlace,
   ThemeMode,
   UpdateInfo,
+  UpdateProgressEvent,
 } from "@/types/archive";
 
 interface HistoryFrame {
@@ -71,6 +76,8 @@ interface HistoryFrame {
 const RECENT_STORAGE_KEY = "ictc.archive.recentArchives";
 const THEME_STORAGE_KEY = "ictc.archive.theme";
 const DENSITY_STORAGE_KEY = "ictc.archive.density";
+const AUTO_UPDATE_STORAGE_KEY = "ictc.archive.autoCheckUpdates";
+const SKIPPED_VERSION_STORAGE_KEY = "ictc.archive.skippedVersion";
 
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -144,12 +151,18 @@ export function App() {
     action: "open" | "extract_here" | "extract_folder" | "test";
   } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [proToolsOpen, setProToolsOpen] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(() => {
+    return localStorage.getItem(AUTO_UPDATE_STORAGE_KEY) !== "false";
+  });
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
   const [contextMenuStatus, setContextMenuStatus] = useState<ContextMenuStatus>({
     supported: false,
     enabled: false,
     executable: null,
   });
-  const [appVersion, setAppVersion] = useState("1.0.0");
+  const [appVersion, setAppVersion] = useState("1.1.0");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -249,8 +262,17 @@ export function App() {
     let unlistenProgress: (() => void) | null = null;
     let unlistenFinished: (() => void) | null = null;
     let unlistenDrop: (() => void) | null = null;
+    let unlistenUpdateProgress: (() => void) | null = null;
 
     (async () => {
+      const upUnlisten = await onUpdateProgress((ev) => {
+        setUpdateProgress(ev);
+      });
+      if (disposed) {
+        upUnlisten();
+        return;
+      }
+      unlistenUpdateProgress = upUnlisten;
       const pUnlisten = await onJobProgress((payload) => {
         setJobProgress(payload.progress);
       });
@@ -326,12 +348,19 @@ export function App() {
         setContextMenuStatus(ctx);
         setAppVersion(ver);
 
-        // Silent background update check (fails quietly when offline)
-        void checkForUpdate()
-          .then((info) => {
-            if (!disposed) setUpdateInfo(info);
-          })
-          .catch(() => {});
+        // Silent background update check (opens UpdateModal when a new unskipped version exists)
+        if (localStorage.getItem(AUTO_UPDATE_STORAGE_KEY) !== "false") {
+          void checkForUpdate()
+            .then((info) => {
+              if (disposed) return;
+              setUpdateInfo(info);
+              const skipped = localStorage.getItem(SKIPPED_VERSION_STORAGE_KEY);
+              if (info.updateAvailable && skipped !== info.latestVersion && !startupAction) {
+                setUpdateModalOpen(true);
+              }
+            })
+            .catch(() => {});
+        }
 
         if (startupAction) {
           setStandaloneMode(true);
@@ -413,6 +442,7 @@ export function App() {
       unlistenProgress?.();
       unlistenFinished?.();
       unlistenDrop?.();
+      unlistenUpdateProgress?.();
     };
   }, []);
 
@@ -840,6 +870,7 @@ export function App() {
           theme={theme}
           onCycleTheme={cycleTheme}
           onOpenSettings={() => setSettingsOpen(true)}
+          onOpenUpdateModal={() => setUpdateModalOpen(true)}
           updateAvailableVersion={updateInfo?.updateAvailable ? updateInfo.latestVersion : null}
         />
 
@@ -883,6 +914,7 @@ export function App() {
                 }
                 setCreateOpen(true);
               }}
+              onOpenProTools={() => setProToolsOpen(true)}
               onExtractSmart={() => runExtract({ mode: "smart" })}
               onExtractCustom={() => setExtractOpen(true)}
               onTestArchive={runTest}
@@ -1119,12 +1151,20 @@ export function App() {
           checkingUpdate={checkingUpdate}
           installingUpdate={installingUpdate}
           updateError={updateError}
+          autoCheckUpdates={autoCheckUpdates}
+          onAutoCheckUpdatesChange={(enabled) => {
+            setAutoCheckUpdates(enabled);
+            localStorage.setItem(AUTO_UPDATE_STORAGE_KEY, String(enabled));
+          }}
           onCheckUpdate={async () => {
             setCheckingUpdate(true);
             setUpdateError(null);
             try {
               const info = await checkForUpdate();
               setUpdateInfo(info);
+              if (info.updateAvailable) {
+                setUpdateModalOpen(true);
+              }
             } catch (err) {
               setUpdateError(String((err as { message?: string })?.message ?? err));
             } finally {
@@ -1135,12 +1175,57 @@ export function App() {
             if (!updateInfo?.installerUrl || !updateInfo.installerName) return;
             setInstallingUpdate(true);
             setUpdateError(null);
+            setUpdateProgress(null);
+            setUpdateModalOpen(true);
             try {
               await installUpdate(updateInfo.installerUrl, updateInfo.installerName);
             } catch (err) {
               setUpdateError(String((err as { message?: string })?.message ?? err));
               setInstallingUpdate(false);
             }
+          }}
+        />
+
+        <ProToolsDialog
+          open={proToolsOpen}
+          activeArchivePath={listing?.archivePath ?? null}
+          onOpenChange={setProToolsOpen}
+          onStartConvert={async (opts) => {
+            setLastOutcome(null);
+            setBannerError(null);
+            pendingActionRef.current = "open_created";
+            setJobInBackground(false);
+            setActiveJobMeta({
+              operation: "create",
+              sourcePath: opts.outputPath,
+              destinationLabel: `Convert → ${opts.targetFormat.toUpperCase()}`,
+            });
+            const jobId = await startConvert(opts);
+            setActiveJobId(jobId);
+          }}
+        />
+
+        <UpdateModal
+          open={updateModalOpen}
+          onOpenChange={setUpdateModalOpen}
+          updateInfo={updateInfo}
+          installing={installingUpdate}
+          progress={updateProgress}
+          error={updateError}
+          onInstallNow={async () => {
+            if (!updateInfo?.installerUrl || !updateInfo.installerName) return;
+            setInstallingUpdate(true);
+            setUpdateError(null);
+            setUpdateProgress(null);
+            try {
+              await installUpdate(updateInfo.installerUrl, updateInfo.installerName);
+            } catch (err) {
+              setUpdateError(String((err as { message?: string })?.message ?? err));
+              setInstallingUpdate(false);
+            }
+          }}
+          onSkipVersion={(ver) => {
+            localStorage.setItem(SKIPPED_VERSION_STORAGE_KEY, ver);
           }}
         />
       </div>

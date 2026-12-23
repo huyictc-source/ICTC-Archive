@@ -9,6 +9,7 @@ import {
   Lock,
   PackagePlus,
   Sparkles,
+  Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, SimpleTooltip } from "@/components/ui/primitives";
@@ -26,6 +27,7 @@ interface ToolbarProps {
   onNavigateDiskPath: (path: string) => void;
   onOpenArchiveDialog: () => void;
   onOpenCreateDialog: () => void;
+  onOpenProTools: () => void;
   onExtractSmart: () => void;
   onExtractCustom: () => void;
   onTestArchive: () => void;
@@ -44,6 +46,7 @@ export function Toolbar({
   onNavigateDiskPath,
   onOpenArchiveDialog,
   onOpenCreateDialog,
+  onOpenProTools,
   onExtractSmart,
   onExtractCustom,
   onTestArchive,
@@ -180,6 +183,10 @@ export function Toolbar({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <Button variant="outline" size="sm" onClick={onOpenProTools}>
+            <Wrench data-icon="inline-start" />
+            {t("proTools")}
+          </Button>
           {listing ? (
             <SimpleTooltip content={t("previewTooltip")}>
               <Button

@@ -561,6 +561,8 @@ interface SettingsDialogProps {
   checkingUpdate: boolean;
   installingUpdate: boolean;
   updateError: string | null;
+  autoCheckUpdates: boolean;
+  onAutoCheckUpdatesChange: (enabled: boolean) => void;
   onCheckUpdate: () => Promise<void>;
   onInstallUpdate: () => Promise<void>;
 }
@@ -579,6 +581,8 @@ export function SettingsDialog({
   checkingUpdate,
   installingUpdate,
   updateError,
+  autoCheckUpdates,
+  onAutoCheckUpdatesChange,
   onCheckUpdate,
   onInstallUpdate,
 }: SettingsDialogProps) {
@@ -682,6 +686,17 @@ export function SettingsDialog({
 
           {/* Updates section */}
           <div className="flex flex-col gap-2.5">
+            <Field orientation="horizontal">
+              <div className="flex flex-col pr-4">
+                <FieldLabel>{t("autoCheckUpdatesLabel")}</FieldLabel>
+                <FieldDescription>{t("autoCheckUpdatesDesc")}</FieldDescription>
+              </div>
+              <Switch
+                checked={autoCheckUpdates}
+                onCheckedChange={onAutoCheckUpdatesChange}
+                aria-label={t("autoCheckUpdatesLabel")}
+              />
+            </Field>
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-col gap-0.5">
                 <span className="text-[13px] font-medium text-foreground">{t("updatesTitle")}</span>

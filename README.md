@@ -28,8 +28,8 @@
 
 | Gói phát hành | Liên kết tải trực tiếp (Bản mới nhất) |
 | --- | --- |
-| **Bộ cài đặt Windows (Khuyên dùng)** | [ICTC-Archive-v1.0.0-windows-x64-setup.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.0.0-windows-x64-setup.exe) |
-| **Bản Portable (Không cần cài đặt)** | [ICTC-Archive-v1.0.0-windows-x64.zip](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.0.0-windows-x64.zip) |
+| **Bộ cài đặt Windows (Khuyên dùng)** | [ICTC-Archive-v1.1.0-windows-x64-setup.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.1.0-windows-x64-setup.exe) |
+| **Bản Portable (Không cần cài đặt)** | [ICTC-Archive-v1.1.0-windows-x64.zip](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.1.0-windows-x64.zip) |
 | **Ứng dụng Desktop (`.exe`)** | [ictc-archive.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ictc-archive.exe) |
 | **Công cụ dòng lệnh CLI (`.exe`)** | [ictc-archive-cli.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ictc-archive-cli.exe) |
 
@@ -63,7 +63,13 @@
 - **Xem trước nhanh (Quick Look):** Xem trực tiếp văn bản, mã nguồn, hình ảnh hoặc hex dump ngay trong tệp nén trước khi giải nén.
 - **Bảo mật chuẩn công nghiệp:** Mã hóa **AES-256** cho `.zip` và `.7z`; tự động chặn tấn công **Zip-Slip** (`..`, đường dẫn UNC, ký tự NUL, tên thiết bị Windows, symlink thoát thư mục).
 - **Tích hợp Windows Explorer & Hộp tiến trình độc lập:** Nhấp chuột phải vào tệp nén để chọn **Smart Extract**, **Extract Here**, **Extract to Folder** hoặc **Compress with ICTC Archive** với hộp tiến trình gọn nhẹ hiển thị tốc độ (MB/s), ETA, Tạm dừng/Tiếp tục và Chạy nền.
-- **Tự động cập nhật phiên bản mới:** Tự động kiểm tra bản phát hành mới từ GitHub Releases khi khởi động, hiển thị huy hiệu cập nhật trên thanh tiêu đề, tải bộ cài, xác thực **SHA-256** và cài đặt đè tự động trong 1 nhấp chuột.
+- **Bộ 5 Công cụ Pro miễn phí 100% (`Công cụ Pro`):**
+  - **Chuyển đổi định dạng (Convert Archive):** Chuyển `.rar` / `.zip` / `.tar.gz` sang `.7z` Ultra hoặc `.zip` Zstd kèm mã hóa AES-256.
+  - **Chia nhỏ & Ghép tệp (Split / Join):** Chia tệp lớn thành `.001`, `.002`… (10 MB, 25 MB, 100 MB, 700 MB, 4 GB) và tự động ghép lại nguyên vẹn.
+  - **Giải nén hàng loạt (Batch Extract):** Giải nén nhiều tệp nén nối tiếp trong một lượt.
+  - **Kiểm tra mã băm (Hash & Checksum):** Tính đồng thời **CRC32, MD5, SHA-1, SHA-256** trong 1 lượt đọc và đối chiếu trực tiếp.
+  - **Benchmark CPU:** Đo tốc độ nén/giải nén (MB/s) & tỉ lệ tiết kiệm thực tế trên máy của bạn.
+- **Trình cập nhật phiên bản mới trực quan (In-App Updater Pro):** Tự kiểm tra GitHub Releases khi khởi động, hiển thị hộp thoại Changelog chi tiết, **thanh tiến trình tải trực tiếp (% + MB/s)**, xác thực **SHA-256** và tự động cài đè + mở lại ứng dụng trong 1 nhấp chuột (có nút *Nhắc tôi sau* và *Bỏ qua bản này*).
 
 ---
 

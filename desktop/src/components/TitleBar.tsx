@@ -32,6 +32,7 @@ interface TitleBarProps {
   theme: ThemeMode;
   onCycleTheme: () => void;
   onOpenSettings: () => void;
+  onOpenUpdateModal: () => void;
   updateAvailableVersion?: string | null;
 }
 
@@ -48,6 +49,7 @@ export function TitleBar({
   theme,
   onCycleTheme,
   onOpenSettings,
+  onOpenUpdateModal,
   updateAvailableVersion,
 }: TitleBarProps) {
   const { lang, toggleLang, t } = useI18n();
@@ -70,8 +72,8 @@ export function TitleBar({
           <span className="text-[13px] font-semibold tracking-tight text-foreground">
             {t("appName")}
           </span>
-          <span className="hidden rounded-[var(--rr-r-4)] border border-[var(--rr-line)] bg-[var(--rr-wash)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--rr-text-subtle)] md:inline-flex">
-            FREE
+          <span className="hidden rounded-[var(--rr-r-4)] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--rr-signal)] md:inline-flex">
+            {t("proBadge")}
           </span>
         </div>
 
@@ -173,7 +175,7 @@ export function TitleBar({
           <SimpleTooltip content={t("updateAvailable", { version: updateAvailableVersion })}>
             <button
               type="button"
-              onClick={onOpenSettings}
+              onClick={onOpenUpdateModal}
               className="mr-1 inline-flex h-7 cursor-pointer items-center gap-1 rounded-[var(--rr-r-8)] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] px-2 text-[11px] font-medium text-[var(--rr-signal)] transition-colors hover:bg-[var(--rr-selected)]"
             >
               {t("updateBadge", { version: updateAvailableVersion })}

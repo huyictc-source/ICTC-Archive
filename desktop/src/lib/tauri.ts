@@ -5,16 +5,24 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type {
   ArchiveListing,
+  BatchExtractOptions,
+  BatchExtractSummary,
+  BenchmarkReport,
   ContextMenuStatus,
+  ConvertOptions,
   CreateOptions,
   DiskItem,
   ExtractOptions,
+  FileHashes,
   JobFinishedPayload,
   JobProgressPayload,
+  JoinSummary,
   PreviewContent,
   QuickPlace,
+  SplitSummary,
   StartupAction,
   UpdateInfo,
+  UpdateProgressEvent,
 } from "@/types/archive";
 
 export function isTauriRuntime(): boolean {
@@ -114,7 +122,7 @@ export async function setContextMenuEnabled(enabled: boolean): Promise<ContextMe
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "0.3.1";
+  if (!isTauriRuntime()) return "1.1.0";
   return invoke<string>("get_app_version_cmd");
 }
 
@@ -124,6 +132,66 @@ export async function checkForUpdate(): Promise<UpdateInfo> {
 
 export async function installUpdate(installerUrl: string, installerName: string): Promise<void> {
   return invoke<void>("install_update_cmd", { installerUrl, installerName });
+}
+
+export async function onUpdateProgress(
+  handler: (payload: UpdateProgressEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<UpdateProgressEvent>("ictc://update-progress", (e) => handler(e.payload));
+}
+
+export async function computeFileHashes(path: string): Promise<FileHashes> {
+  return invoke<FileHashes>("compute_file_hashes_cmd", { path });
+}
+
+export async function splitFile(
+  source: string,
+  outputDir: string,
+  partSizeBytes: number,
+): Promise<SplitSummary> {
+  return invoke<SplitSummary>("split_file_cmd", { source, outputDir, partSizeBytes });
+}
+
+export async function joinVolumes(firstPart: string, outputPath: string): Promise<JoinSummary> {
+  return invoke<JoinSummary>("join_volumes_cmd", { firstPart, outputPath });
+}
+
+export async function startConvert(options: ConvertOptions): Promise<number> {
+  return invoke<number>("start_convert_cmd", { options });
+}
+
+export async function runBatchExtract(options: BatchExtractOptions): Promise<BatchExtractSummary> {
+  return invoke<BatchExtractSummary>("batch_extract_cmd", { options });
+}
+
+export async function runBenchmark(threads = 0): Promise<BenchmarkReport> {
+  return invoke<BenchmarkReport>("run_benchmark_cmd", { threads });
+}
+
+export async function pickMultipleArchives(): Promise<string[]> {
+  const res = await open({
+    multiple: true,
+    title: "Select archives",
+    filters: [
+      {
+        name: "Archives",
+        extensions: ["zip", "rar", "7z", "tar", "gz", "tgz", "zst", "zstd", "tzst"],
+      },
+    ],
+  });
+  if (Array.isArray(res)) return res;
+  if (typeof res === "string") return [res];
+  return [];
+}
+
+export async function pickSingleFile(title = "Select file"): Promise<string | null> {
+  const res = await open({
+    multiple: false,
+    directory: false,
+    title,
+  });
+  return typeof res === "string" ? res : null;
 }
 
 export async function setWindowMode(compact: boolean): Promise<void> {

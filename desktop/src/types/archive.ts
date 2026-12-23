@@ -169,4 +169,84 @@ export interface UpdateInfo {
   installerUrl: string | null;
   installerName: string | null;
   installerSize: number | null;
+  publishedAt?: string | null;
+}
+
+export interface UpdateProgressEvent {
+  stage: "downloading" | "verifying" | "installing" | string;
+  bytesDone: number;
+  bytesTotal: number;
+  percent: number;
+  speedMbS: number;
+}
+
+export interface FileHashes {
+  path: string;
+  size: number;
+  crc32: string;
+  md5: string;
+  sha1: string;
+  sha256: string;
+  elapsedMs: number;
+}
+
+export interface SplitSummary {
+  sourcePath: string;
+  parts: string[];
+  totalBytes: number;
+  partSizeBytes: number;
+  elapsedMs: number;
+}
+
+export interface JoinSummary {
+  outputPath: string;
+  partsMerged: number;
+  totalBytes: number;
+  elapsedMs: number;
+}
+
+export interface ConvertOptions {
+  sourceArchive: string;
+  outputPath: string;
+  targetFormat: ArchiveFormat;
+  level: CompressionLevel;
+  zipMethod: ZipMethod;
+  sourcePassword: string | null;
+  targetPassword: string | null;
+  threads: number;
+}
+
+export interface BatchExtractOptions {
+  archives: string[];
+  target: ExtractTarget;
+  password: string | null;
+  overwrite: boolean;
+  threads: number;
+}
+
+export interface BatchExtractSummary {
+  totalArchives: number;
+  succeeded: number;
+  failed: [string, string][];
+  totalFiles: number;
+  totalBytes: number;
+  elapsedMs: number;
+}
+
+export interface BenchmarkRow {
+  label: string;
+  format: string;
+  method: string;
+  originalBytes: number;
+  compressedBytes: number;
+  ratioPercent: number;
+  compressMbS: number;
+  decompressMbS: number;
+}
+
+export interface BenchmarkReport {
+  payloadBytes: number;
+  cpuThreads: number;
+  rows: BenchmarkRow[];
+  totalElapsedMs: number;
 }
