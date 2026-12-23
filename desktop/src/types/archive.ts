@@ -270,3 +270,31 @@ export interface ArchiveSearchReport {
   hits: ArchiveSearchHit[];
   elapsedMs: number;
 }
+
+export interface PasswordCandidate {
+  value: string;
+  source: string;
+  sourceLabel: string;
+}
+
+export interface CompanionFileHint {
+  path: string;
+  name: string;
+  size: number;
+  preview: string;
+}
+
+export interface PasswordHintBundle {
+  archivePath: string;
+  archiveComment: string | null;
+  companionFiles: CompanionFileHint[];
+  candidates: PasswordCandidate[];
+}
+
+export interface PasswordTryResult {
+  found: boolean;
+  password: string | null;
+  source: string | null;
+  sourceLabel: string | null;
+  testedCount: number;
+}

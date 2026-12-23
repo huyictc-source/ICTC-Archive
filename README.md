@@ -28,8 +28,8 @@
 
 | Gói phát hành | Liên kết tải trực tiếp (Bản mới nhất) |
 | --- | --- |
-| **Bộ cài đặt Windows (Khuyên dùng)** | [ICTC-Archive-v1.2.0-windows-x64-setup.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.2.0-windows-x64-setup.exe) |
-| **Bản Portable (Không cần cài đặt)** | [ICTC-Archive-v1.2.0-windows-x64.zip](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.2.0-windows-x64.zip) |
+| **Bộ cài đặt Windows (Khuyên dùng)** | [ICTC-Archive-v1.3.0-windows-x64-setup.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.3.0-windows-x64-setup.exe) |
+| **Bản Portable (Không cần cài đặt)** | [ICTC-Archive-v1.3.0-windows-x64.zip](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.3.0-windows-x64.zip) |
 | **Ứng dụng Desktop (`.exe`)** | [ictc-archive.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ictc-archive.exe) |
 | **Công cụ dòng lệnh CLI (`.exe`)** | [ictc-archive-cli.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ictc-archive-cli.exe) |
 
@@ -70,6 +70,8 @@
   - **Giải nén hàng loạt (Batch Extract):** Giải nén nhiều tệp nén nối tiếp trong một lượt.
   - **Kiểm tra mã băm (Hash & Checksum):** Tính đồng thời **CRC32, MD5, SHA-1, SHA-256** trong 1 lượt đọc và đối chiếu trực tiếp.
   - **Benchmark CPU:** Đo tốc độ nén/giải nén (MB/s) & tỉ lệ tiết kiệm thực tế trên máy của bạn.
+- **Trợ lý Mật khẩu Thông minh (`Smart Password Assistant`):** Tự động soi tên tệp nén, ghi chú ZIP Comment và tệp văn bản đính kèm kế bên (`pass.txt`, `readme.txt`…), xem trực tiếp nội dung tệp đính kèm ngay trong hộp thoại mật khẩu, gợi ý 1-nhấp, **Dò thử tự động** từ gợi ý + **Kho mật khẩu cá nhân** + tệp danh sách `.txt` cá nhân, kèm nút Hiện/Ẩn mật khẩu, Dán nhanh và cảnh báo Caps Lock.
+- **Popup Cài đặt 2 cột chuẩn ICTC Pro:** Bố cục thanh điều hướng dọc 5 mục (*Giao diện* với thẻ xem trước 4 theme trực quan, *Tích hợp Windows*, *Kho mật khẩu cá nhân*, *Cập nhật*, *Giới thiệu ICTC*).
 - **Chỉnh sửa `.zip` trực tiếp & Ghi chú (ZIP Comment):** Thêm tệp mới, xóa tệp thừa trong `.zip` bằng `raw_copy_file` (không nén lại tệp cũ), đọc & sửa ZIP Comment trực tiếp, hỗ trợ **Hồ sơ nén 1-nhấp (Profiles)**, **Xóa tệp nguồn sau khi nén**, **Mở thư mục sau khi giải nén**, **Giao diện theo Windows (`System`)** và **Menu chuột phải Cascade Submenu (`ICTC Archive ▸`)**.
 - **Trình cập nhật phiên bản mới trực quan (In-App Updater Pro):** Tự kiểm tra GitHub Releases khi khởi động, hiển thị hộp thoại Changelog chi tiết, **thanh tiến trình tải trực tiếp (% + MB/s)**, xác thực **SHA-256** và tự động cài đè + mở lại ứng dụng trong 1 nhấp chuột (có nút *Nhắc tôi sau* và *Bỏ qua bản này*).
 

@@ -16,11 +16,11 @@ import { MessageSquareText } from "lucide-react";
 import {
   CreateArchiveDialog,
   ExtractDialog,
-  PasswordDialog,
-  SettingsDialog,
   ZipCommentDialog,
 } from "@/components/Dialogs";
 import { ProToolsDialog } from "@/components/ProToolsDialog";
+import { SettingsModal } from "@/components/SettingsModal";
+import { SmartPasswordDialog } from "@/components/SmartPasswordDialog";
 import { UpdateModal } from "@/components/UpdateModal";
 import {
   addToZip,
@@ -84,6 +84,7 @@ const THEME_STORAGE_KEY = "ictc.archive.theme";
 const DENSITY_STORAGE_KEY = "ictc.archive.density";
 const AUTO_UPDATE_STORAGE_KEY = "ictc.archive.autoCheckUpdates";
 const SKIPPED_VERSION_STORAGE_KEY = "ictc.archive.skippedVersion";
+const PASSWORD_VAULT_STORAGE_KEY = "ictc.archive.passwordVault";
 
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -164,13 +165,41 @@ export function App() {
   const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(() => {
     return localStorage.getItem(AUTO_UPDATE_STORAGE_KEY) !== "false";
   });
+  const [savedPasswords, setSavedPasswords] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(PASSWORD_VAULT_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const addSavedPassword = useCallback((pw: string) => {
+    const trimmed = pw.trim();
+    if (!trimmed) return;
+    setSavedPasswords((prev) => {
+      const next = [trimmed, ...prev.filter((p) => p !== trimmed)].slice(0, 50);
+      localStorage.setItem(PASSWORD_VAULT_STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+  const removeSavedPassword = useCallback((pw: string) => {
+    setSavedPasswords((prev) => {
+      const next = prev.filter((p) => p !== pw);
+      localStorage.setItem(PASSWORD_VAULT_STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+  const clearSavedPasswords = useCallback(() => {
+    setSavedPasswords([]);
+    localStorage.setItem(PASSWORD_VAULT_STORAGE_KEY, JSON.stringify([]));
+  }, []);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
   const [contextMenuStatus, setContextMenuStatus] = useState<ContextMenuStatus>({
     supported: false,
     enabled: false,
     executable: null,
   });
-  const [appVersion, setAppVersion] = useState("1.2.0");
+  const [appVersion, setAppVersion] = useState("1.3.0");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -858,10 +887,13 @@ export function App() {
             void setWindowMode(false);
           }}
         />
-        <PasswordDialog
+        <SmartPasswordDialog
           open={passwordPromptOpen}
+          archivePath={pendingPasswordTarget?.path ?? ""}
           archiveName={pendingPasswordTarget ? basename(pendingPasswordTarget.path) : "archive"}
           errorMessage={passwordPromptErr}
+          savedPasswords={savedPasswords}
+          onSavePasswordToVault={addSavedPassword}
           onOpenChange={setPasswordPromptOpen}
           onSubmit={async (pw) => {
             setPasswordPromptOpen(false);
@@ -1186,10 +1218,13 @@ export function App() {
           />
         ) : null}
 
-        <PasswordDialog
+        <SmartPasswordDialog
           open={passwordPromptOpen}
+          archivePath={pendingPasswordTarget?.path ?? ""}
           archiveName={pendingPasswordTarget ? basename(pendingPasswordTarget.path) : "archive"}
           errorMessage={passwordPromptErr}
+          savedPasswords={savedPasswords}
+          onSavePasswordToVault={addSavedPassword}
           onOpenChange={setPasswordPromptOpen}
           onSubmit={async (pw) => {
             setPasswordPromptOpen(false);
@@ -1205,7 +1240,7 @@ export function App() {
           }}
         />
 
-        <SettingsDialog
+        <SettingsModal
           open={settingsOpen}
           onOpenChange={setSettingsOpen}
           theme={theme}
@@ -1217,6 +1252,10 @@ export function App() {
             const next = await setContextMenuEnabled(enable);
             setContextMenuStatus(next);
           }}
+          savedPasswords={savedPasswords}
+          onAddSavedPassword={addSavedPassword}
+          onRemoveSavedPassword={removeSavedPassword}
+          onClearSavedPasswords={clearSavedPasswords}
           appVersion={appVersion}
           updateInfo={updateInfo}
           checkingUpdate={checkingUpdate}

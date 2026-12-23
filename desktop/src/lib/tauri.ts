@@ -19,6 +19,9 @@ import type {
   JobFinishedPayload,
   JobProgressPayload,
   JoinSummary,
+  PasswordCandidate,
+  PasswordHintBundle,
+  PasswordTryResult,
   PreviewContent,
   QuickPlace,
   SplitSummary,
@@ -125,7 +128,7 @@ export async function setContextMenuEnabled(enabled: boolean): Promise<ContextMe
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "1.2.0";
+  if (!isTauriRuntime()) return "1.3.0";
   return invoke<string>("get_app_version_cmd");
 }
 
@@ -202,6 +205,24 @@ export async function findInArchives(
   recursive = true,
 ): Promise<ArchiveSearchReport> {
   return invoke<ArchiveSearchReport>("find_in_archives_cmd", { folder, query, recursive });
+}
+
+export async function discoverPasswordHints(archivePath: string): Promise<PasswordHintBundle> {
+  return invoke<PasswordHintBundle>("discover_password_hints_cmd", { archivePath });
+}
+
+export async function tryPasswordCandidates(
+  archivePath: string,
+  candidates: PasswordCandidate[],
+): Promise<PasswordTryResult> {
+  return invoke<PasswordTryResult>("try_password_candidates_cmd", { archivePath, candidates });
+}
+
+export async function tryPersonalWordlist(
+  archivePath: string,
+  wordlistPath: string,
+): Promise<PasswordTryResult> {
+  return invoke<PasswordTryResult>("try_personal_wordlist_cmd", { archivePath, wordlistPath });
 }
 
 export async function pickMultipleArchives(): Promise<string[]> {
