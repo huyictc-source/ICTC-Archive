@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use crate::detect::{archive_folder_stem, detect_format};
 use crate::formats::{rar_fmt, sevenz_fmt, tar_fmt, zip_fmt, zstd_fmt};
 use crate::model::{
-    ArchiveFormat, ArchiveListing, CreateOptions, ExtractOptions, ExtractTarget, OperationSummary,
-    PreviewContent, TestSummary,
+    ArchiveEntry, ArchiveFormat, ArchiveListing, CreateOptions, ExtractOptions, ExtractTarget,
+    OperationSummary, PreviewContent, TestSummary,
 };
 use crate::progress::{CancelToken, ProgressTracker};
 use crate::RustyRarError;
@@ -27,6 +27,8 @@ pub fn list_archive(
 }
 
 /// Resolve the effective output directory for `ExtractTarget`.
+/// For `ExtractTarget::Smart`, callers that already have the archive entry list should use
+/// `resolve_smart_extract_destination`; this helper defaults `Smart` to `ToFolder`.
 pub fn resolve_extract_destination(archive_path: &Path, target: &ExtractTarget) -> PathBuf {
     let parent = archive_path
         .parent()
@@ -34,8 +36,55 @@ pub fn resolve_extract_destination(archive_path: &Path, target: &ExtractTarget) 
         .unwrap_or_else(|| Path::new("."));
     match target {
         ExtractTarget::Here => parent.to_path_buf(),
-        ExtractTarget::ToFolder => parent.join(archive_folder_stem(archive_path)),
+        ExtractTarget::ToFolder | ExtractTarget::Smart => {
+            parent.join(archive_folder_stem(archive_path))
+        }
         ExtractTarget::Custom(path) => path.clone(),
+    }
+}
+
+/// Resolve the smart extraction destination from an archive's entry list:
+/// - If every entry shares a single top-level directory segment (and it represents a directory,
+///   not a lone root file), extract directly into the archive's parent (`Here`) to avoid
+///   double-nested folders (`foo/foo/`).
+/// - Otherwise (empty archive, single loose file, or multiple top-level items), extract into a
+///   new subfolder named after the archive stem (`ToFolder`).
+pub fn resolve_smart_extract_destination(archive_path: &Path, entries: &[ArchiveEntry]) -> PathBuf {
+    let parent = archive_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let to_folder = parent.join(archive_folder_stem(archive_path));
+
+    if entries.is_empty() {
+        return to_folder;
+    }
+
+    let mut single_root: Option<&str> = None;
+    let mut has_nested_or_dir = false;
+
+    for entry in entries {
+        let trimmed = entry.path.trim_matches('/');
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut parts = trimmed.splitn(2, '/');
+        let first = parts.next().unwrap_or("");
+        let rest = parts.next();
+        if rest.is_some() || entry.is_dir {
+            has_nested_or_dir = true;
+        }
+        match single_root {
+            None => single_root = Some(first),
+            Some(existing) if existing == first => {}
+            Some(_) => return to_folder,
+        }
+    }
+
+    if single_root.is_some() && has_nested_or_dir {
+        parent.to_path_buf()
+    } else {
+        to_folder
     }
 }
 
@@ -48,8 +97,18 @@ pub fn extract_archive(
     cancel: &CancelToken,
 ) -> Result<OperationSummary, RustyRarError> {
     let format = detect_format(&opts.archive_path)?;
-    let dest_dir = resolve_extract_destination(&opts.archive_path, &opts.target);
     let pw = opts.password.as_deref().filter(|s| !s.is_empty());
+    let dest_dir = match &opts.target {
+        ExtractTarget::Smart => {
+            if matches!(format, ArchiveFormat::Gz | ArchiveFormat::Zst) {
+                resolve_extract_destination(&opts.archive_path, &ExtractTarget::Here)
+            } else {
+                let listing = list_archive(&opts.archive_path, pw)?;
+                resolve_smart_extract_destination(&opts.archive_path, &listing.entries)
+            }
+        }
+        other => resolve_extract_destination(&opts.archive_path, other),
+    };
 
     match format {
         ArchiveFormat::Zip => zip_fmt::extract_zip(
@@ -127,6 +186,7 @@ pub fn create_archive(
             &opts.inputs,
             &opts.output_path,
             opts.level,
+            opts.zip_method,
             pw,
             opts.threads,
             tracker,

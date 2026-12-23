@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand, ValueEnum};
 use rustyrar_core::{
     ArchiveFormat, CancelToken, CompressionLevel, CreateOptions, ExtractOptions, ExtractTarget,
-    ProgressTracker, create_archive, detect_by_extension, extract_archive, list_archive,
+    ProgressTracker, ZipMethod, create_archive, detect_by_extension, extract_archive, list_archive,
     preview_entry, test_archive,
 };
 use std::io::{self, Write};
@@ -10,11 +10,11 @@ use std::process::ExitCode;
 
 #[derive(Parser)]
 #[command(
-    name = "rustyrar",
-    author,
+    name = "ictc-archive-cli",
+    author = "ICTC",
     version,
-    about = "RustyRAR — fast, memory-safe, multi-threaded archive utility",
-    after_help = "Author: Sujalx7 — https://github.com/Sujalx77"
+    about = "ICTC Archive — Free, fast, memory-safe, multi-threaded archive utility",
+    after_help = "ICTC Archive — https://github.com/huyictc-source/ICTC-Archive"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -55,6 +55,7 @@ enum CliLevel {
     Fast,
     Normal,
     Maximum,
+    Ultra,
 }
 
 impl From<CliLevel> for CompressionLevel {
@@ -64,6 +65,22 @@ impl From<CliLevel> for CompressionLevel {
             CliLevel::Fast => CompressionLevel::Fast,
             CliLevel::Normal => CompressionLevel::Normal,
             CliLevel::Maximum => CompressionLevel::Maximum,
+            CliLevel::Ultra => CompressionLevel::Ultra,
+        }
+    }
+}
+
+#[derive(Copy, Clone, ValueEnum)]
+enum CliZipMethod {
+    Deflate,
+    Zstd,
+}
+
+impl From<CliZipMethod> for ZipMethod {
+    fn from(value: CliZipMethod) -> Self {
+        match value {
+            CliZipMethod::Deflate => ZipMethod::Deflate,
+            CliZipMethod::Zstd => ZipMethod::Zstd,
         }
     }
 }
@@ -87,6 +104,9 @@ enum Commands {
         format: Option<CliFormat>,
         #[arg(short, long, value_enum, default_value_t = CliLevel::Normal)]
         level: CliLevel,
+        /// Compression method for ZIP archives (deflate = standard, zstd = faster & smaller)
+        #[arg(long, value_enum, default_value_t = CliZipMethod::Deflate)]
+        zip_method: CliZipMethod,
         #[arg(short, long)]
         password: Option<String>,
         #[arg(short = 'j', long, default_value_t = 0)]
@@ -96,11 +116,14 @@ enum Commands {
     Extract {
         archive: PathBuf,
         /// Extract directly beside the archive
-        #[arg(long, conflicts_with_all = ["to_folder", "output"])]
+        #[arg(long, conflicts_with_all = ["to_folder", "smart", "output"])]
         here: bool,
         /// Extract into a subfolder named after the archive
-        #[arg(long, conflicts_with_all = ["here", "output"])]
+        #[arg(long, conflicts_with_all = ["here", "smart", "output"])]
         to_folder: bool,
+        /// Smart extract: extract here if single root folder, else into a subfolder
+        #[arg(long, conflicts_with_all = ["here", "to_folder", "output"])]
+        smart: bool,
         /// Extract into a custom directory
         #[arg(short, long)]
         output: Option<PathBuf>,
@@ -138,7 +161,7 @@ fn main() -> ExitCode {
     match run(cli, &cancel) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("\nrustyrar error: {err}");
+            eprintln!("\nictc-archive-cli error: {err}");
             ExitCode::FAILURE
         }
     }
@@ -188,6 +211,7 @@ fn run(cli: Cli, cancel: &CancelToken) -> Result<(), Box<dyn std::error::Error>>
             inputs,
             format,
             level,
+            zip_method,
             password,
             threads,
         } => {
@@ -201,6 +225,7 @@ fn run(cli: Cli, cancel: &CancelToken) -> Result<(), Box<dyn std::error::Error>>
                 output_path: output,
                 format: resolved_fmt,
                 level: level.into(),
+                zip_method: zip_method.into(),
                 password,
                 threads,
             };
@@ -220,6 +245,7 @@ fn run(cli: Cli, cancel: &CancelToken) -> Result<(), Box<dyn std::error::Error>>
             archive,
             here,
             to_folder,
+            smart,
             output,
             entries,
             password,
@@ -230,6 +256,8 @@ fn run(cli: Cli, cancel: &CancelToken) -> Result<(), Box<dyn std::error::Error>>
                 ExtractTarget::Custom(dir)
             } else if here {
                 ExtractTarget::Here
+            } else if smart {
+                ExtractTarget::Smart
             } else if to_folder {
                 ExtractTarget::ToFolder
             } else {

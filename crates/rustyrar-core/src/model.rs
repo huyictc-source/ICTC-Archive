@@ -58,6 +58,17 @@ impl ArchiveFormat {
     }
 }
 
+/// Compression algorithm for ZIP archives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ZipMethod {
+    /// Standard Deflate (100% compatible with Windows Explorer and all ZIP tools).
+    #[default]
+    Deflate,
+    /// Zstandard inside ZIP (higher compression ratio & faster decompression).
+    Zstd,
+}
+
 /// User-selectable compression levels across supported encoders.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -67,6 +78,7 @@ pub enum CompressionLevel {
     #[default]
     Normal,
     Maximum,
+    Ultra,
 }
 
 impl CompressionLevel {
@@ -76,7 +88,8 @@ impl CompressionLevel {
             Self::Store => 0,
             Self::Fast => 1,
             Self::Normal => 6,
-            Self::Maximum => 9,
+            Self::Maximum => 7,
+            Self::Ultra => 9,
         }
     }
 
@@ -86,17 +99,19 @@ impl CompressionLevel {
             Self::Store => 0,
             Self::Fast => 1,
             Self::Normal => 6,
-            Self::Maximum => 9,
+            Self::Maximum => 7,
+            Self::Ultra => 9,
         }
     }
 
-    /// Map level to Zstandard compression level.
+    /// Map level to Zstandard compression level (memory-safe with zstdmt).
     pub fn zstd_level(self) -> i32 {
         match self {
             Self::Store => 1,
             Self::Fast => 3,
             Self::Normal => 7,
-            Self::Maximum => 19,
+            Self::Maximum => 16,
+            Self::Ultra => 19,
         }
     }
 
@@ -106,7 +121,8 @@ impl CompressionLevel {
             Self::Store => 0,
             Self::Fast => 1,
             Self::Normal => 5,
-            Self::Maximum => 9,
+            Self::Maximum => 7,
+            Self::Ultra => 9,
         }
     }
 }
@@ -119,6 +135,8 @@ pub enum ExtractTarget {
     Here,
     /// Extract into a subfolder named after the archive stem.
     ToFolder,
+    /// Smart extract: extract Here if all entries share one top-level folder, else ToFolder.
+    Smart,
     /// Extract into a caller-specified directory.
     Custom(PathBuf),
 }
@@ -169,6 +187,8 @@ pub struct CreateOptions {
     pub output_path: PathBuf,
     pub format: ArchiveFormat,
     pub level: CompressionLevel,
+    #[serde(default)]
+    pub zip_method: ZipMethod,
     pub password: Option<String>,
     /// Number of worker threads (0 = automatic via rayon/num_cpus).
     pub threads: usize,

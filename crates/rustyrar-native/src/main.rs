@@ -549,6 +549,7 @@ impl RustyRarApp {
                     output_path,
                     format,
                     level,
+                    zip_method: rustyrar_core::ZipMethod::Deflate,
                     password,
                     threads: 0,
                 };

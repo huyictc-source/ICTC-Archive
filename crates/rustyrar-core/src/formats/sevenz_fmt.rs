@@ -72,12 +72,9 @@ pub fn create_7z(
     tracker.set_totals(file_count, total_bytes);
 
     let mut writer = SevenZWriter::create(output_path).map_err(|e| map_7z_error(e, false))?;
-    let base_method = match level {
+    let base_method: SevenZMethodConfiguration = match level {
         CompressionLevel::Store => SevenZMethodConfiguration::new(SevenZMethod::COPY),
-        _ => {
-            let _preset = level.sevenz_level();
-            SevenZMethodConfiguration::new(SevenZMethod::LZMA2)
-        }
+        _ => sevenz_rust::lzma::LZMA2Options::with_preset(level.sevenz_level()).into(),
     };
 
     if let Some(pw) = password {

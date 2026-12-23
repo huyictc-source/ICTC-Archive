@@ -1,7 +1,7 @@
 use rustyrar_core::{
-    ArchiveFormat, CancelToken, CompressionLevel, CreateOptions, ExtractOptions, ExtractTarget,
-    PreviewContent, ProgressTracker, RustyRarError, create_archive, extract_archive, list_archive,
-    preview_entry, test_archive,
+    ArchiveEntry, ArchiveFormat, CancelToken, CompressionLevel, CreateOptions, ExtractOptions,
+    ExtractTarget, PreviewContent, ProgressTracker, RustyRarError, ZipMethod, create_archive,
+    extract_archive, list_archive, preview_entry, resolve_smart_extract_destination, test_archive,
 };
 use std::fs;
 use std::io::Write;
@@ -36,6 +36,7 @@ fn zip_roundtrip_and_preview() {
             output_path: archive_path.clone(),
             format: ArchiveFormat::Zip,
             level: CompressionLevel::Normal,
+            zip_method: ZipMethod::Deflate,
             password: None,
             threads: 4,
         },
@@ -93,6 +94,7 @@ fn zip_aes256_password_protection() {
             output_path: archive_path.clone(),
             format: ArchiveFormat::Zip,
             level: CompressionLevel::Fast,
+            zip_method: ZipMethod::Deflate,
             password: Some("hunter2-aes256".to_owned()),
             threads: 2,
         },
@@ -152,6 +154,7 @@ fn sevenz_encrypted_and_targz_and_zst_roundtrips() {
             output_path: sz_path.clone(),
             format: ArchiveFormat::SevenZ,
             level: CompressionLevel::Normal,
+            zip_method: ZipMethod::Deflate,
             password: Some("7z-secret".to_owned()),
             threads: 0,
         },
@@ -184,6 +187,7 @@ fn sevenz_encrypted_and_targz_and_zst_roundtrips() {
             output_path: tgz_path.clone(),
             format: ArchiveFormat::TarGz,
             level: CompressionLevel::Maximum,
+            zip_method: ZipMethod::Deflate,
             password: None,
             threads: 0,
         },
@@ -217,6 +221,7 @@ fn sevenz_encrypted_and_targz_and_zst_roundtrips() {
             output_path: zst_path.clone(),
             format: ArchiveFormat::Zst,
             level: CompressionLevel::Fast,
+            zip_method: ZipMethod::Deflate,
             password: None,
             threads: 2,
         },
@@ -287,6 +292,7 @@ fn cooperative_cancel_aborts_cleanly() {
             output_path: archive_path,
             format: ArchiveFormat::Zip,
             level: CompressionLevel::Normal,
+            zip_method: ZipMethod::Deflate,
             password: None,
             threads: 2,
         },
@@ -316,4 +322,153 @@ fn pause_resume_and_eta_snapshot_work() {
     tracker.set_paused(false);
     assert!(h.join().unwrap().is_ok());
     assert!(!tracker.snapshot().paused);
+}
+
+#[test]
+fn zip_zstd_and_ultra_deflate_compatibility() {
+    let tmp = TempDir::new().unwrap();
+    let inputs = seed_sample_tree(tmp.path());
+    let cancel = CancelToken::new();
+
+    // Deflate + Ultra must remain Deflated (universal Windows Explorer compatibility)
+    let deflate_path = tmp.path().join("ultra-deflate.zip");
+    create_archive(
+        &CreateOptions {
+            inputs: inputs.clone(),
+            output_path: deflate_path.clone(),
+            format: ArchiveFormat::Zip,
+            level: CompressionLevel::Ultra,
+            zip_method: ZipMethod::Deflate,
+            password: None,
+            threads: 2,
+        },
+        &ProgressTracker::noop("create"),
+        &cancel,
+    )
+    .unwrap();
+    let deflate_listing = list_archive(&deflate_path, None).unwrap();
+    assert!(
+        deflate_listing
+            .entries
+            .iter()
+            .filter(|e| !e.is_dir)
+            .all(|e| e.method.as_deref() == Some("Deflated"))
+    );
+
+    // Zstd + AES-256 roundtrip
+    let zstd_path = tmp.path().join("ultra-zstd.zip");
+    create_archive(
+        &CreateOptions {
+            inputs,
+            output_path: zstd_path.clone(),
+            format: ArchiveFormat::Zip,
+            level: CompressionLevel::Ultra,
+            zip_method: ZipMethod::Zstd,
+            password: Some("ictc-zstd-pw".to_owned()),
+            threads: 2,
+        },
+        &ProgressTracker::noop("create"),
+        &cancel,
+    )
+    .unwrap();
+    let zstd_out = tmp.path().join("zstd_out");
+    let ex = extract_archive(
+        &ExtractOptions {
+            archive_path: zstd_path,
+            target: ExtractTarget::Custom(zstd_out.clone()),
+            password: Some("ictc-zstd-pw".to_owned()),
+            selected_entries: vec![],
+            overwrite: true,
+        },
+        2,
+        &ProgressTracker::noop("extract"),
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(ex.files_processed, 3);
+    assert!(zstd_out.join("project/log.txt").exists());
+}
+
+#[test]
+fn sevenz_ultra_roundtrip() {
+    let tmp = TempDir::new().unwrap();
+    let inputs = seed_sample_tree(tmp.path());
+    let cancel = CancelToken::new();
+    let sz_path = tmp.path().join("ultra.7z");
+
+    create_archive(
+        &CreateOptions {
+            inputs,
+            output_path: sz_path.clone(),
+            format: ArchiveFormat::SevenZ,
+            level: CompressionLevel::Ultra,
+            zip_method: ZipMethod::Deflate,
+            password: None,
+            threads: 0,
+        },
+        &ProgressTracker::noop("create"),
+        &cancel,
+    )
+    .unwrap();
+
+    let out = tmp.path().join("sz_ultra_out");
+    extract_archive(
+        &ExtractOptions {
+            archive_path: sz_path,
+            target: ExtractTarget::Custom(out.clone()),
+            password: None,
+            selected_entries: vec![],
+            overwrite: true,
+        },
+        0,
+        &ProgressTracker::noop("extract"),
+        &cancel,
+    )
+    .unwrap();
+    assert!(out.join("project/src/main.rs").exists());
+}
+
+#[test]
+fn smart_extract_resolution_handles_all_root_shapes() {
+    let archive = std::path::Path::new("/work/release.zip");
+    let mk = |path: &str, is_dir: bool| ArchiveEntry {
+        path: path.to_owned(),
+        name: path.rsplit('/').next().unwrap_or(path).to_owned(),
+        parent: String::new(),
+        is_dir,
+        size: 10,
+        compressed_size: Some(5),
+        ratio: Some(50.0),
+        modified: None,
+        encrypted: false,
+        method: None,
+        crc32: None,
+    };
+
+    // Single root folder -> Here (/work)
+    let single_folder = vec![mk("release/a.txt", false), mk("release/sub/b.txt", false)];
+    assert_eq!(
+        resolve_smart_extract_destination(archive, &single_folder),
+        std::path::PathBuf::from("/work")
+    );
+
+    // Single loose file -> ToFolder (/work/release)
+    let single_file = vec![mk("notes.txt", false)];
+    assert_eq!(
+        resolve_smart_extract_destination(archive, &single_file),
+        std::path::PathBuf::from("/work/release")
+    );
+
+    // Root folder + stray root file -> ToFolder (/work/release)
+    let mixed = vec![mk("release/a.txt", false), mk("README.txt", false)];
+    assert_eq!(
+        resolve_smart_extract_destination(archive, &mixed),
+        std::path::PathBuf::from("/work/release")
+    );
+
+    // Empty archive -> ToFolder (/work/release)
+    assert_eq!(
+        resolve_smart_extract_destination(archive, &[]),
+        std::path::PathBuf::from("/work/release")
+    );
 }

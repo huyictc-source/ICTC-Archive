@@ -11,11 +11,11 @@ use thiserror::Error;
 pub use detect::{archive_folder_stem, detect_by_extension, detect_format};
 pub use model::{
     ArchiveEntry, ArchiveFormat, ArchiveListing, CompressionLevel, CreateOptions, ExtractOptions,
-    ExtractTarget, OperationSummary, PreviewContent, TestSummary,
+    ExtractTarget, OperationSummary, PreviewContent, TestSummary, ZipMethod,
 };
 pub use ops::{
     create_archive, extract_archive, list_archive, preview_entry, resolve_extract_destination,
-    test_archive,
+    resolve_smart_extract_destination, test_archive,
 };
 pub use progress::{CancelToken, ProgressEvent, ProgressTracker};
 pub use security::{normalize_archive_entry_path, sanitize_extract_path};

@@ -8,6 +8,7 @@ use zip::{AesMode, CompressionMethod, ZipArchive, ZipWriter};
 use crate::formats::{build_listing, collect_input_items, make_entry, matches_selection};
 use crate::model::{
     ArchiveFormat, ArchiveListing, CompressionLevel, OperationSummary, PreviewContent, TestSummary,
+    ZipMethod,
 };
 use crate::preview::{build_preview, max_preview_bytes_for_entry};
 use crate::progress::{CancelToken, ProgressTracker, TrackedWriter};
@@ -115,11 +116,13 @@ struct PreparedZipEntry {
     payload: PreparedZipPayload,
 }
 
-/// Create a `.zip` archive with Rayon parallel file loading + optional AES-256 encryption.
+/// Create a `.zip` archive with Rayon parallel file loading, selectable Deflate/Zstd method,
+/// and optional AES-256 encryption.
 pub fn create_zip(
     inputs: &[std::path::PathBuf],
     output_path: &Path,
     level: CompressionLevel,
+    zip_method: ZipMethod,
     password: Option<&str>,
     threads: usize,
     tracker: &ProgressTracker,
@@ -175,9 +178,14 @@ pub fn create_zip(
     let base_options = if level == CompressionLevel::Store {
         SimpleFileOptions::default().compression_method(CompressionMethod::Stored)
     } else {
-        SimpleFileOptions::default()
-            .compression_method(CompressionMethod::Deflated)
-            .compression_level(Some(level.zip_level()))
+        match zip_method {
+            ZipMethod::Deflate => SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Deflated)
+                .compression_level(Some(level.zip_level())),
+            ZipMethod::Zstd => SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Zstd)
+                .compression_level(Some(level.zstd_level() as i64)),
+        }
     };
 
     let file_options = if let Some(pw) = password {
@@ -253,7 +261,7 @@ pub fn extract_zip(
     fs::create_dir_all(dest_dir)?;
 
     let mut index_archive = ZipArchive::new(BufReader::new(File::open(archive_path)?))?;
-    let mut file_indices: Vec<usize> = Vec::new();
+    let mut file_indices: Vec<(usize, u64)> = Vec::new();
     let mut total_bytes = 0u64;
 
     for i in 0..index_archive.len() {
@@ -293,9 +301,13 @@ pub fn extract_zip(
                 return Err(RustyRarError::AlreadyExists(target.display().to_string()));
             }
             total_bytes = total_bytes.saturating_add(size);
-            file_indices.push(i);
+            file_indices.push((i, size));
         }
     }
+
+    // Longest-Processing-Time-First (LPT) scheduling: extract largest files first so worker
+    // threads don't stall on a single huge file at the tail of the job.
+    file_indices.sort_unstable_by(|a, b| b.1.cmp(&a.1));
 
     tracker.set_totals(file_indices.len() as u64, total_bytes);
 
@@ -303,53 +315,61 @@ pub fn extract_zip(
     let pw_owned = password.map(str::to_owned);
 
     pool.install(|| {
-        file_indices
-            .par_chunks(16)
-            .try_for_each(|chunk| -> Result<(), RustyRarError> {
-                let mut local_archive = ZipArchive::new(BufReader::with_capacity(
+        file_indices.par_iter().try_for_each_init(
+            || -> Result<(ZipArchive<BufReader<File>>, Vec<u8>), RustyRarError> {
+                let local_archive = ZipArchive::new(BufReader::with_capacity(
                     1024 * 1024,
                     File::open(archive_path)?,
                 ))?;
-                let mut copy_buf = vec![0u8; 1024 * 1024];
-                for &idx in chunk {
-                    cancel.check()?;
-                    let mut entry = if let Some(pw) = pw_owned.as_deref() {
-                        local_archive
-                            .by_index_decrypt(idx, pw.as_bytes())
-                            .map_err(map_zip_decrypt_error)?
-                    } else {
-                        match local_archive.by_index(idx) {
-                            Ok(e) => e,
-                            Err(zip::result::ZipError::UnsupportedArchive(_)) => {
-                                return Err(RustyRarError::PasswordRequired);
-                            }
-                            Err(e) => return Err(e.into()),
+                Ok((local_archive, vec![0u8; 1024 * 1024]))
+            },
+            |worker_state, &(idx, _)| -> Result<(), RustyRarError> {
+                cancel.check()?;
+                let (local_archive, copy_buf) = match worker_state {
+                    Ok(state) => state,
+                    Err(e) => {
+                        return Err(RustyRarError::Other(format!(
+                            "worker failed to open zip archive: {e}"
+                        )));
+                    }
+                };
+                let mut entry = if let Some(pw) = pw_owned.as_deref() {
+                    local_archive
+                        .by_index_decrypt(idx, pw.as_bytes())
+                        .map_err(map_zip_decrypt_error)?
+                } else {
+                    match local_archive.by_index(idx) {
+                        Ok(e) => e,
+                        Err(zip::result::ZipError::UnsupportedArchive(_)) => {
+                            return Err(RustyRarError::PasswordRequired);
                         }
-                    };
+                        Err(e) => return Err(e.into()),
+                    }
+                };
 
-                    let raw_name = entry.name()?.into_owned();
-                    let target = sanitize_extract_path(dest_dir, &raw_name)?;
-                    tracker.set_current_file(&raw_name);
-                    if let Some(parent) = target.parent() {
-                        fs::create_dir_all(parent)?;
-                    }
-                    let mut writer = TrackedWriter::new(
-                        BufWriter::with_capacity(1024 * 1024, File::create(&target)?),
-                        tracker,
-                        cancel,
-                    );
-                    loop {
-                        let n = entry.read(&mut copy_buf)?;
-                        if n == 0 {
-                            break;
-                        }
-                        writer.write_all(&copy_buf[..n])?;
-                    }
-                    writer.flush()?;
-                    tracker.inc_files(1);
+                let raw_name = entry.name()?.into_owned();
+                let target = sanitize_extract_path(dest_dir, &raw_name)?;
+                tracker.set_current_file(&raw_name);
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent)?;
                 }
+                let mut writer = TrackedWriter::new(
+                    BufWriter::with_capacity(1024 * 1024, File::create(&target)?),
+                    tracker,
+                    cancel,
+                );
+                loop {
+                    let n = entry.read(copy_buf)?;
+                    if n == 0 {
+                        break;
+                    }
+                    writer.write_all(&copy_buf[..n])?;
+                }
+                writer.flush()?;
+                tracker.inc_files(1);
                 Ok(())
-            })
+            },
+        )
     })?;
 
     tracker.finish();
