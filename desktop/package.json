@@ -1,12 +1,12 @@
 {
-  "name": "rustyrar-desktop",
+  "name": "ictc-archive-desktop",
   "private": true,
-  "version": "0.3.1",
-  "author": "Sujalx7",
-  "homepage": "https://github.com/Sujalx77",
+  "version": "1.0.0",
+  "author": "ICTC",
+  "homepage": "https://github.com/huyictc-source/ICTC-Archive",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Sujalx77"
+    "url": "https://github.com/huyictc-source/ICTC-Archive"
   },
   "type": "module",
   "scripts": {

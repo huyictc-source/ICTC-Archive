@@ -24,6 +24,8 @@ pub enum StartupAction {
     #[serde(rename_all = "camelCase")]
     ExtractToFolder { archive_path: String },
     #[serde(rename_all = "camelCase")]
+    ExtractSmart { archive_path: String },
+    #[serde(rename_all = "camelCase")]
     CreateZip {
         output_path: String,
         inputs: Vec<String>,
@@ -608,7 +610,7 @@ fn show_startup_error(msg: &str) {
     }
 
     let wide_text: Vec<u16> = OsStr::new(msg).encode_wide().chain(Some(0)).collect();
-    let wide_cap: Vec<u16> = OsStr::new("RustyRAR Startup Error")
+    let wide_cap: Vec<u16> = OsStr::new("ICTC Archive Startup Error")
         .encode_wide()
         .chain(Some(0))
         .collect();
@@ -626,14 +628,14 @@ fn show_startup_error(msg: &str) {
 fn install_panic_hook() {
     std::panic::set_hook(Box::new(|info| {
         let bt = std::backtrace::Backtrace::force_capture();
-        let report = format!("RustyRAR panic: {info}\n\nBacktrace:\n{bt}\n");
+        let report = format!("ICTC Archive panic: {info}\n\nBacktrace:\n{bt}\n");
         if let Some(local_app) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-            let log_dir = local_app.join("RustyRAR");
+            let log_dir = local_app.join("ICTC Archive");
             let _ = fs::create_dir_all(&log_dir);
             let _ = fs::write(log_dir.join("crash.log"), &report);
         }
         let short = format!(
-            "RustyRAR encountered an unexpected error:\n\n{info}\n\nDetails were saved to %LOCALAPPDATA%\\RustyRAR\\crash.log"
+            "ICTC Archive encountered an unexpected error:\n\n{info}\n\nDetails were saved to %LOCALAPPDATA%\\ICTC Archive\\crash.log"
         );
         show_startup_error(&short);
     }));
@@ -699,7 +701,7 @@ pub fn run_with_action(
         .run(tauri::generate_context!())
     {
         let msg = format!(
-            "RustyRAR could not start the desktop interface:\n\n{err}\n\nEnsure Microsoft Edge WebView2 Runtime is installed."
+            "ICTC Archive could not start the desktop interface:\n\n{err}\n\nEnsure Microsoft Edge WebView2 Runtime is installed."
         );
         #[cfg(windows)]
         show_startup_error(&msg);

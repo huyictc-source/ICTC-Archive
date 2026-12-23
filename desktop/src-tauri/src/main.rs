@@ -17,12 +17,16 @@ fn main() {
                     StartupAction::ExtractHere {
                         archive_path: args[3].clone(),
                     }
+                } else if args[2] == "--smart" && args.len() >= 4 {
+                    StartupAction::ExtractSmart {
+                        archive_path: args[3].clone(),
+                    }
                 } else if args[2] == "--to-folder" && args.len() >= 4 {
                     StartupAction::ExtractToFolder {
                         archive_path: args[3].clone(),
                     }
                 } else {
-                    StartupAction::ExtractToFolder {
+                    StartupAction::ExtractSmart {
                         archive_path: args[2].clone(),
                     }
                 };

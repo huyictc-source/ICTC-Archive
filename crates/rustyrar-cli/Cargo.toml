@@ -7,7 +7,7 @@ authors.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "rustyrar"
+name = "ictc-archive-cli"
 path = "src/main.rs"
 
 [dependencies]

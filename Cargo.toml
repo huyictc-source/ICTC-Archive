@@ -7,11 +7,11 @@ members = [
 ]
 
 [workspace.package]
-version = "0.3.1"
+version = "1.0.0"
 edition = "2024"
 license = "MIT"
-authors = ["Sujalx7"]
-repository = "https://github.com/Sujalx77"
+authors = ["ICTC"]
+repository = "https://github.com/huyictc-source/ICTC-Archive"
 
 [workspace.dependencies]
 serde = { version = "1.0", features = ["derive"] }

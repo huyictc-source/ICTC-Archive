@@ -6,6 +6,10 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 
+[[bin]]
+name = "ictc-archive"
+path = "src/main.rs"
+
 [features]
 # Embed ../dist assets by default so standalone `cargo build --release` works without Vite dev server.
 # Pass `--no-default-features` when running against `npm run dev` (http://localhost:1420).

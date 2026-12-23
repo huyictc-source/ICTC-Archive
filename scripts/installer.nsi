@@ -1,25 +1,26 @@
-; RustyRAR Windows Installer (per-user NSIS script — no UAC required)
+; ICTC Archive Windows Installer (per-user NSIS script — no UAC required)
 Unicode True
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 
 !ifndef APP_VERSION
-  !define APP_VERSION "0.3.4"
+  !define APP_VERSION "1.0.0"
 !endif
 !ifndef OUT_FILE
-  !define OUT_FILE "..\target\release\RustyRAR-v${APP_VERSION}-windows-x64-setup.exe"
+  !define OUT_FILE "..\target\release\ICTC-Archive-v${APP_VERSION}-windows-x64-setup.exe"
 !endif
 
-!define APP_NAME "RustyRAR"
-!define APP_PUBLISHER "Sujalx7"
-!define APP_URL "https://github.com/Sujalx77/Rustyrar"
-!define APP_EXE "rustyrar-desktop.exe"
-!define UNINSTALL_REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\RustyRAR"
+!define APP_NAME "ICTC Archive"
+!define APP_PUBLISHER "ICTC"
+!define APP_URL "https://github.com/huyictc-source/ICTC-Archive"
+!define APP_EXE "ictc-archive.exe"
+!define CLI_EXE "ictc-archive-cli.exe"
+!define UNINSTALL_REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\ICTCArchive"
 
 Name "${APP_NAME} ${APP_VERSION}"
 OutFile "${OUT_FILE}"
-InstallDir "$LOCALAPPDATA\Programs\RustyRAR"
+InstallDir "$LOCALAPPDATA\Programs\ICTC Archive"
 InstallDirRegKey HKCU "${UNINSTALL_REG}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -48,8 +49,8 @@ Section "!${APP_NAME} (Core Application)" SecCore
   nsExec::ExecToLog 'taskkill /F /IM "${APP_EXE}"'
 
   SetOutPath "$INSTDIR"
-  File "..\target\release\rustyrar-desktop.exe"
-  File "..\target\release\rustyrar.exe"
+  File "..\target\release\${APP_EXE}"
+  File "..\target\release\${CLI_EXE}"
   File "..\README.md"
 
   SetOutPath "$INSTDIR\scripts"
@@ -91,9 +92,9 @@ Section "Windows Explorer Context Menu" SecContext
   nsExec::ExecToLog 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\scripts\install-context-menu.ps1" -ExecutablePath "$INSTDIR\${APP_EXE}"'
 SectionEnd
 
-LangString DESC_SecCore ${LANG_ENGLISH} "Installs RustyRAR Desktop and CLI to your user Programs folder and adds RustyRAR to the Start Menu."
+LangString DESC_SecCore ${LANG_ENGLISH} "Installs ICTC Archive Desktop and CLI to your user Programs folder and adds ICTC Archive to the Start Menu."
 LangString DESC_SecDesktop ${LANG_ENGLISH} "Creates a Desktop shortcut for quick access."
-LangString DESC_SecContext ${LANG_ENGLISH} "Adds 'Compress with RustyRAR', 'Extract Here', and 'Extract to Folder' to Windows Explorer right-click menus."
+LangString DESC_SecContext ${LANG_ENGLISH} "Adds 'Compress with ICTC Archive', 'Smart Extract', 'Extract Here', and 'Extract to Folder' to Windows Explorer right-click menus."
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} $(DESC_SecCore)
@@ -110,8 +111,8 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${APP_NAME}\Uninstall ${APP_NAME}.lnk"
   RMDir "$SMPROGRAMS\${APP_NAME}"
 
-  Delete "$INSTDIR\rustyrar-desktop.exe"
-  Delete "$INSTDIR\rustyrar.exe"
+  Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\${CLI_EXE}"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\Uninstall.exe"
   Delete "$INSTDIR\scripts\install-context-menu.ps1"
