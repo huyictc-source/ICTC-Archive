@@ -227,6 +227,8 @@ fn run(cli: Cli, cancel: &CancelToken) -> Result<(), Box<dyn std::error::Error>>
                 level: level.into(),
                 zip_method: zip_method.into(),
                 password,
+                comment: None,
+                delete_sources: false,
                 threads,
             };
             let summary = create_archive(&opts, &tracker, cancel)?;

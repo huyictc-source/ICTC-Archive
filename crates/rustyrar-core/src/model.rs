@@ -176,6 +176,8 @@ pub struct ArchiveListing {
     pub entry_count: usize,
     pub folder_count: usize,
     pub has_encrypted_entries: bool,
+    #[serde(default)]
+    pub comment: Option<String>,
     pub entries: Vec<ArchiveEntry>,
 }
 
@@ -190,6 +192,10 @@ pub struct CreateOptions {
     #[serde(default)]
     pub zip_method: ZipMethod,
     pub password: Option<String>,
+    #[serde(default)]
+    pub comment: Option<String>,
+    #[serde(default)]
+    pub delete_sources: bool,
     /// Number of worker threads (0 = automatic via rayon/num_cpus).
     pub threads: usize,
 }

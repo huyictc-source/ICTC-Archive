@@ -179,6 +179,7 @@ pub fn build_listing(
         entry_count,
         folder_count,
         has_encrypted_entries,
+        comment: None,
         entries,
     })
 }

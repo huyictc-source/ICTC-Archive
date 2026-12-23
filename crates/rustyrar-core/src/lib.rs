@@ -18,10 +18,12 @@ pub use ops::{
     create_archive, extract_archive, list_archive, preview_entry, resolve_extract_destination,
     resolve_smart_extract_destination, test_archive,
 };
+pub use formats::zip_fmt::{add_to_zip, delete_from_zip, set_zip_comment};
 pub use pro::{
-    BatchExtractOptions, BatchExtractSummary, BenchmarkReport, BenchmarkRow, ConvertOptions,
-    FileHashes, JoinSummary, SplitSummary, batch_extract, compute_file_hashes, convert_archive,
-    join_volumes, run_benchmark, split_file,
+    ArchiveSearchHit, ArchiveSearchReport, BatchExtractOptions, BatchExtractSummary,
+    BenchmarkReport, BenchmarkRow, ConvertOptions, FileHashes, JoinSummary, SplitSummary,
+    batch_extract, compute_file_hashes, convert_archive, find_in_archives, join_volumes,
+    run_benchmark, split_file,
 };
 pub use progress::{CancelToken, ProgressEvent, ProgressTracker};
 pub use security::{normalize_archive_entry_path, sanitize_extract_path};

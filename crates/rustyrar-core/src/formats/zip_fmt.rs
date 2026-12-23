@@ -101,7 +101,16 @@ pub fn list_zip(path: &Path, password: Option<&str>) -> Result<ArchiveListing, R
         }
     }
 
-    build_listing(path, ArchiveFormat::Zip, entries)
+    let comment_bytes = archive.comment();
+    let comment = if comment_bytes.is_empty() {
+        None
+    } else {
+        let s = String::from_utf8_lossy(comment_bytes).trim().to_owned();
+        if s.is_empty() { None } else { Some(s) }
+    };
+    let mut listing = build_listing(path, ArchiveFormat::Zip, entries)?;
+    listing.comment = comment;
+    Ok(listing)
 }
 
 enum PreparedZipPayload {
@@ -124,6 +133,7 @@ pub fn create_zip(
     level: CompressionLevel,
     zip_method: ZipMethod,
     password: Option<&str>,
+    comment: Option<&str>,
     threads: usize,
     tracker: &ProgressTracker,
     cancel: &CancelToken,
@@ -229,6 +239,10 @@ pub fn create_zip(
                 tracker.inc_files(1);
             }
         }
+    }
+
+    if let Some(c) = comment.map(str::trim).filter(|s| !s.is_empty()) {
+        writer.set_comment(c);
     }
 
     writer.finish()?;
@@ -513,4 +527,185 @@ pub fn build_rayon_pool(threads: usize) -> Result<rayon::ThreadPool, RustyRarErr
     builder
         .build()
         .map_err(|e| RustyRarError::Other(format!("failed to initialize worker pool: {e}")))
+}
+
+fn replace_file_atomically(temp_path: &Path, target_path: &Path) -> Result<(), RustyRarError> {
+    if target_path.exists() {
+        fs::remove_file(target_path)?;
+    }
+    fs::rename(temp_path, target_path)?;
+    Ok(())
+}
+
+/// Update or clear the archive comment of an existing `.zip` without recompressing any entries.
+pub fn set_zip_comment(archive_path: &Path, comment: &str) -> Result<(), RustyRarError> {
+    let parent = archive_path.parent().unwrap_or_else(|| Path::new("."));
+    let tmp_path = parent.join(format!(
+        ".{}.ictc-tmp",
+        archive_path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "archive.zip".to_owned())
+    ));
+
+    {
+        let mut src = ZipArchive::new(BufReader::with_capacity(1024 * 1024, File::open(archive_path)?))?;
+        let mut dst = ZipWriter::new(BufWriter::with_capacity(1024 * 1024, File::create(&tmp_path)?));
+
+        for i in 0..src.len() {
+            let entry = src.by_index_raw(i)?;
+            dst.raw_copy_file(entry)?;
+        }
+
+        let trimmed = comment.trim();
+        if !trimmed.is_empty() {
+            dst.set_comment(trimmed);
+        }
+        dst.finish()?;
+    }
+
+    replace_file_atomically(&tmp_path, archive_path)
+}
+
+/// Add files/folders directly into an existing `.zip` using raw-copy for existing entries
+/// (no recompression of untouched entries).
+pub fn add_to_zip(
+    archive_path: &Path,
+    inputs: &[std::path::PathBuf],
+    level: CompressionLevel,
+    zip_method: ZipMethod,
+    password: Option<&str>,
+) -> Result<u64, RustyRarError> {
+    let (items, _) = collect_input_items(inputs)?;
+    let new_paths: std::collections::HashSet<String> = items
+        .iter()
+        .map(|i| i.archive_path.trim_end_matches('/').to_owned())
+        .collect();
+
+    let parent = archive_path.parent().unwrap_or_else(|| Path::new("."));
+    let tmp_path = parent.join(format!(
+        ".{}.ictc-add-tmp",
+        archive_path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "archive.zip".to_owned())
+    ));
+
+    let added_files: u64;
+    {
+        let mut src = ZipArchive::new(BufReader::with_capacity(1024 * 1024, File::open(archive_path)?))?;
+        let existing_comment = String::from_utf8_lossy(src.comment()).into_owned();
+        let mut dst = ZipWriter::new(BufWriter::with_capacity(1024 * 1024, File::create(&tmp_path)?));
+
+        for i in 0..src.len() {
+            let keep = match src.name_for_index(i) {
+                Some(Ok(raw)) => normalize_archive_entry_path(raw.as_ref())
+                    .map(|n| !new_paths.contains(n.trim_end_matches('/')))
+                    .unwrap_or(true),
+                _ => true,
+            };
+            if keep {
+                let entry = src.by_index_raw(i)?;
+                dst.raw_copy_file(entry)?;
+            }
+        }
+
+        let base_options = if level == CompressionLevel::Store {
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored)
+        } else {
+            match zip_method {
+                ZipMethod::Deflate => SimpleFileOptions::default()
+                    .compression_method(CompressionMethod::Deflated)
+                    .compression_level(Some(level.zip_level())),
+                ZipMethod::Zstd => SimpleFileOptions::default()
+                    .compression_method(CompressionMethod::Zstd)
+                    .compression_level(Some(level.zstd_level() as i64)),
+            }
+        };
+        let file_options = if let Some(pw) = password.filter(|s| !s.is_empty()) {
+            base_options.with_aes_encryption(AesMode::Aes256, pw)
+        } else {
+            base_options
+        };
+
+        let mut count = 0u64;
+        let mut buf = vec![0u8; 1024 * 1024];
+        for item in &items {
+            if item.is_dir {
+                dst.add_directory(&item.archive_path, SimpleFileOptions::default())?;
+            } else {
+                let opts = if item.size > u32::MAX as u64 {
+                    file_options.large_file(true)
+                } else {
+                    file_options
+                };
+                dst.start_file(&item.archive_path, opts)?;
+                let mut f = BufReader::with_capacity(1024 * 1024, File::open(&item.disk_path)?);
+                loop {
+                    let n = f.read(&mut buf)?;
+                    if n == 0 {
+                        break;
+                    }
+                    dst.write_all(&buf[..n])?;
+                }
+                count += 1;
+            }
+        }
+        added_files = count;
+
+        if !existing_comment.trim().is_empty() {
+            dst.set_comment(existing_comment);
+        }
+        dst.finish()?;
+    }
+
+    replace_file_atomically(&tmp_path, archive_path)?;
+    Ok(added_files)
+}
+
+/// Delete selected entries (files or folders) directly from an existing `.zip` without
+/// recompressing remaining entries.
+pub fn delete_from_zip(archive_path: &Path, entry_paths: &[String]) -> Result<u64, RustyRarError> {
+    if entry_paths.is_empty() {
+        return Ok(0);
+    }
+
+    let parent = archive_path.parent().unwrap_or_else(|| Path::new("."));
+    let tmp_path = parent.join(format!(
+        ".{}.ictc-del-tmp",
+        archive_path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "archive.zip".to_owned())
+    ));
+
+    let mut removed = 0u64;
+    {
+        let mut src = ZipArchive::new(BufReader::with_capacity(1024 * 1024, File::open(archive_path)?))?;
+        let existing_comment = String::from_utf8_lossy(src.comment()).into_owned();
+        let mut dst = ZipWriter::new(BufWriter::with_capacity(1024 * 1024, File::create(&tmp_path)?));
+
+        for i in 0..src.len() {
+            let should_delete = match src.name_for_index(i) {
+                Some(Ok(raw)) => normalize_archive_entry_path(raw.as_ref())
+                    .map(|n| matches_selection(&n, entry_paths))
+                    .unwrap_or(false),
+                _ => false,
+            };
+            if should_delete {
+                removed += 1;
+            } else {
+                let entry = src.by_index_raw(i)?;
+                dst.raw_copy_file(entry)?;
+            }
+        }
+
+        if !existing_comment.trim().is_empty() {
+            dst.set_comment(existing_comment);
+        }
+        dst.finish()?;
+    }
+
+    replace_file_atomically(&tmp_path, archive_path)?;
+    Ok(removed)
 }

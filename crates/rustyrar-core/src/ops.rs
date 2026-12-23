@@ -181,17 +181,18 @@ pub fn create_archive(
         )));
     }
 
-    match opts.format {
+    let summary = match opts.format {
         ArchiveFormat::Zip => zip_fmt::create_zip(
             &opts.inputs,
             &opts.output_path,
             opts.level,
             opts.zip_method,
             pw,
+            opts.comment.as_deref(),
             opts.threads,
             tracker,
             cancel,
-        ),
+        )?,
         ArchiveFormat::SevenZ => sevenz_fmt::create_7z(
             &opts.inputs,
             &opts.output_path,
@@ -199,7 +200,7 @@ pub fn create_archive(
             pw,
             tracker,
             cancel,
-        ),
+        )?,
         ArchiveFormat::Tar | ArchiveFormat::TarGz | ArchiveFormat::Gz => tar_fmt::create_tar_or_gz(
             &opts.inputs,
             &opts.output_path,
@@ -207,7 +208,7 @@ pub fn create_archive(
             opts.level,
             tracker,
             cancel,
-        ),
+        )?,
         ArchiveFormat::Zst | ArchiveFormat::TarZst => zstd_fmt::create_zst(
             &opts.inputs,
             &opts.output_path,
@@ -216,11 +217,32 @@ pub fn create_archive(
             opts.threads,
             tracker,
             cancel,
-        ),
-        ArchiveFormat::Rar => Err(RustyRarError::UnsupportedFormat(
-            "creating RAR archives is not supported".to_owned(),
-        )),
+        )?,
+        ArchiveFormat::Rar => {
+            return Err(RustyRarError::UnsupportedFormat(
+                "creating RAR archives is not supported".to_owned(),
+            ));
+        }
+    };
+
+    // Safely delete original source files/folders only after the archive completed cleanly.
+    if opts.delete_sources && opts.output_path.exists() {
+        let out_canon = std::fs::canonicalize(&opts.output_path).ok();
+        for src in &opts.inputs {
+            if let (Some(oc), Ok(sc)) = (&out_canon, std::fs::canonicalize(src)) {
+                if oc == &sc {
+                    continue;
+                }
+            }
+            if src.is_dir() {
+                let _ = std::fs::remove_dir_all(src);
+            } else if src.is_file() {
+                let _ = std::fs::remove_file(src);
+            }
+        }
     }
+
+    Ok(summary)
 }
 
 /// Verify archive readability, path safety, and decompression checksums without writing files.

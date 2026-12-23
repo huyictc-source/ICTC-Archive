@@ -106,9 +106,13 @@ pub fn create_tar_or_gz(
             tracker.set_totals(1, total);
             tracker.set_current_file(src.file_name().unwrap_or_default().to_string_lossy());
 
-            let out_file = BufWriter::new(File::create(output_path)?);
+            let out_file = BufWriter::with_capacity(1024 * 1024, File::create(output_path)?);
             let mut encoder = GzEncoder::new(out_file, Compression::new(level.gzip_level()));
-            let mut reader = TrackedReader::new(BufReader::new(File::open(src)?), tracker, cancel);
+            let mut reader = TrackedReader::new(
+                BufReader::with_capacity(1024 * 1024, File::open(src)?),
+                tracker,
+                cancel,
+            );
             io::copy(&mut reader, &mut encoder)?;
             encoder.finish()?;
             tracker.inc_files(1);
@@ -129,7 +133,7 @@ pub fn create_tar_or_gz(
             let file_count = items.iter().filter(|i| !i.is_dir).count() as u64;
             tracker.set_totals(file_count, total_bytes);
 
-            let out_file = BufWriter::new(File::create(output_path)?);
+            let out_file = BufWriter::with_capacity(1024 * 1024, File::create(output_path)?);
             if format == ArchiveFormat::TarGz {
                 let encoder = GzEncoder::new(out_file, Compression::new(level.gzip_level()));
                 let mut builder = Builder::new(encoder);
@@ -206,8 +210,13 @@ pub fn extract_tar(
             }
             tracker.set_totals(1, fs::metadata(archive_path)?.len());
             tracker.set_current_file(&out_name);
-            let mut decoder = GzDecoder::new(BufReader::new(File::open(archive_path)?));
-            let mut out = TrackedWriter::new(BufWriter::new(File::create(&target)?), tracker, cancel);
+            let mut decoder =
+                GzDecoder::new(BufReader::with_capacity(1024 * 1024, File::open(archive_path)?));
+            let mut out = TrackedWriter::new(
+                BufWriter::with_capacity(1024 * 1024, File::create(&target)?),
+                tracker,
+                cancel,
+            );
             io::copy(&mut decoder, &mut out)?;
             out.flush()?;
             tracker.inc_files(1);
@@ -223,7 +232,7 @@ pub fn extract_tar(
             })
         }
         ArchiveFormat::Tar => extract_tar_stream(
-            BufReader::new(File::open(archive_path)?),
+            BufReader::with_capacity(1024 * 1024, File::open(archive_path)?),
             dest_dir,
             format,
             selected,
@@ -232,7 +241,7 @@ pub fn extract_tar(
             cancel,
         ),
         ArchiveFormat::TarGz => extract_tar_stream(
-            GzDecoder::new(BufReader::new(File::open(archive_path)?)),
+            GzDecoder::new(BufReader::with_capacity(1024 * 1024, File::open(archive_path)?)),
             dest_dir,
             format,
             selected,
@@ -241,7 +250,10 @@ pub fn extract_tar(
             cancel,
         ),
         ArchiveFormat::TarZst => {
-            let dec = zstd::stream::read::Decoder::new(BufReader::new(File::open(archive_path)?))?;
+            let dec = zstd::stream::read::Decoder::new(BufReader::with_capacity(
+                1024 * 1024,
+                File::open(archive_path)?,
+            ))?;
             extract_tar_stream(dec, dest_dir, format, selected, overwrite, tracker, cancel)
         }
         _ => Err(RustyRarError::UnsupportedFormat(
@@ -303,7 +315,11 @@ fn extract_tar_stream<R: Read>(
             return Err(RustyRarError::AlreadyExists(target.display().to_string()));
         }
 
-        let mut writer = TrackedWriter::new(BufWriter::new(File::create(&target)?), tracker, cancel);
+        let mut writer = TrackedWriter::new(
+            BufWriter::with_capacity(1024 * 1024, File::create(&target)?),
+            tracker,
+            cancel,
+        );
         io::copy(&mut entry, &mut writer)?;
         writer.flush()?;
         tracker.inc_files(1);

@@ -38,6 +38,8 @@ fn zip_roundtrip_and_preview() {
             level: CompressionLevel::Normal,
             zip_method: ZipMethod::Deflate,
             password: None,
+            comment: None,
+            delete_sources: false,
             threads: 4,
         },
         &tracker,
@@ -96,6 +98,8 @@ fn zip_aes256_password_protection() {
             level: CompressionLevel::Fast,
             zip_method: ZipMethod::Deflate,
             password: Some("hunter2-aes256".to_owned()),
+            comment: None,
+            delete_sources: false,
             threads: 2,
         },
         &ProgressTracker::noop("create"),
@@ -156,6 +160,8 @@ fn sevenz_encrypted_and_targz_and_zst_roundtrips() {
             level: CompressionLevel::Normal,
             zip_method: ZipMethod::Deflate,
             password: Some("7z-secret".to_owned()),
+            comment: None,
+            delete_sources: false,
             threads: 0,
         },
         &ProgressTracker::noop("create"),
@@ -189,6 +195,8 @@ fn sevenz_encrypted_and_targz_and_zst_roundtrips() {
             level: CompressionLevel::Maximum,
             zip_method: ZipMethod::Deflate,
             password: None,
+            comment: None,
+            delete_sources: false,
             threads: 0,
         },
         &ProgressTracker::noop("create"),
@@ -223,6 +231,8 @@ fn sevenz_encrypted_and_targz_and_zst_roundtrips() {
             level: CompressionLevel::Fast,
             zip_method: ZipMethod::Deflate,
             password: None,
+            comment: None,
+            delete_sources: false,
             threads: 2,
         },
         &ProgressTracker::noop("create"),
@@ -294,6 +304,8 @@ fn cooperative_cancel_aborts_cleanly() {
             level: CompressionLevel::Normal,
             zip_method: ZipMethod::Deflate,
             password: None,
+            comment: None,
+            delete_sources: false,
             threads: 2,
         },
         &ProgressTracker::noop("create"),
@@ -340,6 +352,8 @@ fn zip_zstd_and_ultra_deflate_compatibility() {
             level: CompressionLevel::Ultra,
             zip_method: ZipMethod::Deflate,
             password: None,
+            comment: None,
+            delete_sources: false,
             threads: 2,
         },
         &ProgressTracker::noop("create"),
@@ -365,6 +379,8 @@ fn zip_zstd_and_ultra_deflate_compatibility() {
             level: CompressionLevel::Ultra,
             zip_method: ZipMethod::Zstd,
             password: Some("ictc-zstd-pw".to_owned()),
+            comment: None,
+            delete_sources: false,
             threads: 2,
         },
         &ProgressTracker::noop("create"),
@@ -404,6 +420,8 @@ fn sevenz_ultra_roundtrip() {
             level: CompressionLevel::Ultra,
             zip_method: ZipMethod::Deflate,
             password: None,
+            comment: None,
+            delete_sources: false,
             threads: 0,
         },
         &ProgressTracker::noop("create"),
@@ -517,6 +535,8 @@ fn pro_tools_hash_split_join_convert_batch_and_benchmark() {
             level: CompressionLevel::Fast,
             zip_method: ZipMethod::Deflate,
             password: None,
+            comment: None,
+            delete_sources: false,
             threads: 2,
         },
         &ProgressTracker::noop("create"),
@@ -564,4 +584,68 @@ fn pro_tools_hash_split_join_convert_batch_and_benchmark() {
     let report = run_benchmark(2).unwrap();
     assert_eq!(report.rows.len(), 3);
     assert!(report.rows.iter().all(|r| r.compress_mb_s > 0.0 && r.decompress_mb_s > 0.0));
+}
+
+#[test]
+fn v1_2_winrar_features_comment_direct_zip_edit_find_and_delete_sources() {
+    use rustyrar_core::{add_to_zip, delete_from_zip, find_in_archives, set_zip_comment};
+
+    let tmp = TempDir::new().unwrap();
+    let cancel = CancelToken::new();
+    let inputs = seed_sample_tree(tmp.path());
+    let zip_path = tmp.path().join("editable.zip");
+
+    // Create ZIP with comment + delete_sources=true on a disposable copy
+    let disposable = tmp.path().join("disposable.txt");
+    fs::write(&disposable, "delete me after archive").unwrap();
+    let mut all_inputs = inputs;
+    all_inputs.push(disposable.clone());
+
+    create_archive(
+        &CreateOptions {
+            inputs: all_inputs,
+            output_path: zip_path.clone(),
+            format: ArchiveFormat::Zip,
+            level: CompressionLevel::Normal,
+            zip_method: ZipMethod::Deflate,
+            password: None,
+            comment: Some("ICTC Archive v1.2 release bundle".to_owned()),
+            delete_sources: true,
+            threads: 2,
+        },
+        &ProgressTracker::noop("create"),
+        &cancel,
+    )
+    .unwrap();
+    assert!(!disposable.exists(), "source file should be deleted after successful archive");
+
+    let l1 = list_archive(&zip_path, None).unwrap();
+    assert_eq!(l1.comment.as_deref(), Some("ICTC Archive v1.2 release bundle"));
+    assert_eq!(l1.entry_count, 4);
+
+    // Update comment without recompressing
+    set_zip_comment(&zip_path, "Updated ICTC comment").unwrap();
+    assert_eq!(
+        list_archive(&zip_path, None).unwrap().comment.as_deref(),
+        Some("Updated ICTC comment")
+    );
+
+    // Direct add to ZIP
+    let extra = tmp.path().join("extra.md");
+    fs::write(&extra, "# Extra file").unwrap();
+    let added = add_to_zip(&zip_path, &[extra], CompressionLevel::Normal, ZipMethod::Deflate, None).unwrap();
+    assert_eq!(added, 1);
+    let l2 = list_archive(&zip_path, None).unwrap();
+    assert_eq!(l2.entry_count, 5);
+    assert_eq!(l2.comment.as_deref(), Some("Updated ICTC comment"));
+
+    // Direct delete from ZIP
+    let removed = delete_from_zip(&zip_path, &["disposable.txt".to_owned()]).unwrap();
+    assert_eq!(removed, 1);
+    assert_eq!(list_archive(&zip_path, None).unwrap().entry_count, 4);
+
+    // Parallel Find in Archives with wildcard
+    let search = find_in_archives(tmp.path(), "*.rs", true).unwrap();
+    assert!(search.archives_scanned >= 1);
+    assert!(search.hits.iter().any(|h| h.entry_name == "main.rs"));
 }

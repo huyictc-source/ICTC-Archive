@@ -551,6 +551,8 @@ impl RustyRarApp {
                     level,
                     zip_method: rustyrar_core::ZipMethod::Deflate,
                     password,
+                    comment: None,
+                    delete_sources: false,
                     threads: 0,
                 };
                 create_archive(&opts, &tracker, &cancel).map_err(|e| e.to_string())

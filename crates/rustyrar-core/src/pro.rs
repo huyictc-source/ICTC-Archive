@@ -7,13 +7,16 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use crate::detect::detect_format;
 use crate::model::{
     ArchiveFormat, CompressionLevel, CreateOptions, ExtractOptions, ExtractTarget, OperationSummary,
     ZipMethod,
 };
-use crate::ops::{create_archive, extract_archive};
+use crate::ops::{create_archive, extract_archive, list_archive};
 use crate::progress::{CancelToken, ProgressTracker};
 use crate::RustyRarError;
+use rayon::prelude::*;
+use walkdir::WalkDir;
 
 /// Multi-algorithm checksum digest for a single file (computed in one streaming pass).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -99,6 +102,132 @@ pub struct BenchmarkRow {
     pub ratio_percent: f64,
     pub compress_mb_s: f64,
     pub decompress_mb_s: f64,
+}
+
+/// Single match found by `find_in_archives`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveSearchHit {
+    pub archive_path: PathBuf,
+    pub entry_path: String,
+    pub entry_name: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub modified: Option<String>,
+}
+
+/// Summary report returned by `find_in_archives`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveSearchReport {
+    pub folder: PathBuf,
+    pub query: String,
+    pub archives_scanned: usize,
+    pub hits: Vec<ArchiveSearchHit>,
+    pub elapsed_ms: u64,
+}
+
+fn wildcard_match_ci(pattern: &str, text: &str) -> bool {
+    let p: Vec<char> = pattern.to_lowercase().chars().collect();
+    let t: Vec<char> = text.to_lowercase().chars().collect();
+    if !p.contains(&'*') && !p.contains(&'?') {
+        return text.to_lowercase().contains(&pattern.to_lowercase());
+    }
+    let (mut pi, mut ti) = (0usize, 0usize);
+    let (mut star_idx, mut match_idx) = (None::<usize>, 0usize);
+    while ti < t.len() {
+        if pi < p.len() && (p[pi] == '?' || p[pi] == t[ti]) {
+            pi += 1;
+            ti += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star_idx = Some(pi);
+            match_idx = ti;
+            pi += 1;
+        } else if let Some(s) = star_idx {
+            pi = s + 1;
+            match_idx += 1;
+            ti = match_idx;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+/// Search across all supported archives inside `folder` in parallel using Rayon.
+/// Supports substring queries (e.g. "invoice") and wildcards (`*.pdf`, `config*.json`).
+pub fn find_in_archives(
+    folder: &Path,
+    query: &str,
+    recursive: bool,
+) -> Result<ArchiveSearchReport, RustyRarError> {
+    if !folder.is_dir() {
+        return Err(RustyRarError::InvalidInput(format!(
+            "search folder does not exist: {}",
+            folder.display()
+        )));
+    }
+    let q = query.trim();
+    if q.is_empty() {
+        return Err(RustyRarError::InvalidInput(
+            "search query cannot be empty".to_owned(),
+        ));
+    }
+
+    let started = Instant::now();
+    let walker = if recursive {
+        WalkDir::new(folder).follow_links(false)
+    } else {
+        WalkDir::new(folder).max_depth(1).follow_links(false)
+    };
+
+    let archives: Vec<PathBuf> = walker
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_file())
+        .map(|e| e.into_path())
+        .filter(|p| detect_format(p).is_ok())
+        .collect();
+
+    let archives_scanned = archives.len();
+    let mut hits: Vec<ArchiveSearchHit> = archives
+        .par_iter()
+        .flat_map(|archive_path| {
+            let Ok(listing) = list_archive(archive_path, None) else {
+                return Vec::new();
+            };
+            listing
+                .entries
+                .into_iter()
+                .filter(|e| wildcard_match_ci(q, &e.name) || wildcard_match_ci(q, &e.path))
+                .map(|e| ArchiveSearchHit {
+                    archive_path: archive_path.clone(),
+                    entry_path: e.path,
+                    entry_name: e.name,
+                    is_dir: e.is_dir,
+                    size: e.size,
+                    modified: e.modified,
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+
+    hits.sort_by(|a, b| {
+        a.archive_path
+            .cmp(&b.archive_path)
+            .then_with(|| a.entry_path.cmp(&b.entry_path))
+    });
+
+    Ok(ArchiveSearchReport {
+        folder: folder.to_path_buf(),
+        query: q.to_owned(),
+        archives_scanned,
+        hits,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+    })
 }
 
 /// Full benchmark report across ZIP Deflate, ZIP Zstd, and 7z LZMA2.
@@ -362,6 +491,8 @@ pub fn convert_archive(
             level: opts.level,
             zip_method: opts.zip_method,
             password: opts.target_password.clone(),
+            comment: None,
+            delete_sources: false,
             threads: opts.threads,
         },
         tracker,
@@ -490,6 +621,8 @@ pub fn run_benchmark(threads: usize) -> Result<BenchmarkReport, RustyRarError> {
                 level,
                 zip_method,
                 password: None,
+                comment: None,
+                delete_sources: false,
                 threads: cpu_threads,
             },
             &ProgressTracker::noop("create"),
