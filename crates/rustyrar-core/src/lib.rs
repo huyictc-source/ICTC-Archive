@@ -3,6 +3,7 @@ pub mod formats;
 pub mod model;
 pub mod ops;
 pub mod preview;
+pub mod pro;
 pub mod progress;
 pub mod security;
 
@@ -16,6 +17,11 @@ pub use model::{
 pub use ops::{
     create_archive, extract_archive, list_archive, preview_entry, resolve_extract_destination,
     resolve_smart_extract_destination, test_archive,
+};
+pub use pro::{
+    BatchExtractOptions, BatchExtractSummary, BenchmarkReport, BenchmarkRow, ConvertOptions,
+    FileHashes, JoinSummary, SplitSummary, batch_extract, compute_file_hashes, convert_archive,
+    join_volumes, run_benchmark, split_file,
 };
 pub use progress::{CancelToken, ProgressEvent, ProgressTracker};
 pub use security::{normalize_archive_entry_path, sanitize_extract_path};

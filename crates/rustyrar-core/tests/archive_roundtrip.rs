@@ -472,3 +472,96 @@ fn smart_extract_resolution_handles_all_root_shapes() {
         std::path::PathBuf::from("/work/release")
     );
 }
+
+#[test]
+fn pro_tools_hash_split_join_convert_batch_and_benchmark() {
+    use rustyrar_core::{
+        BatchExtractOptions, ConvertOptions, batch_extract, compute_file_hashes, convert_archive,
+        join_volumes, run_benchmark, split_file,
+    };
+
+    let tmp = TempDir::new().unwrap();
+    let cancel = CancelToken::new();
+
+    // 1. Hash calculation
+    let sample_file = tmp.path().join("hello.bin");
+    let data = b"ICTC Archive Pro test payload".repeat(8000); // ~232 KB
+    fs::write(&sample_file, &data).unwrap();
+    let hashes = compute_file_hashes(&sample_file).unwrap();
+    assert_eq!(hashes.size, data.len() as u64);
+    assert_eq!(hashes.crc32.len(), 8);
+    assert_eq!(hashes.md5.len(), 32);
+    assert_eq!(hashes.sha1.len(), 40);
+    assert_eq!(hashes.sha256.len(), 64);
+
+    // 2. Split & Join roundtrip
+    let split_dir = tmp.path().join("split");
+    let split_res = split_file(&sample_file, &split_dir, 80 * 1024).unwrap();
+    assert!(split_res.parts.len() >= 3);
+    let joined_path = tmp.path().join("joined.bin");
+    let join_res = join_volumes(&split_res.parts[0], &joined_path).unwrap();
+    assert_eq!(join_res.parts_merged, split_res.parts.len());
+    assert_eq!(
+        compute_file_hashes(&joined_path).unwrap().sha256,
+        hashes.sha256
+    );
+
+    // 3. Convert Archive (ZIP Deflate -> 7z Ultra)
+    let inputs = seed_sample_tree(tmp.path());
+    let src_zip = tmp.path().join("src.zip");
+    create_archive(
+        &CreateOptions {
+            inputs: inputs.clone(),
+            output_path: src_zip.clone(),
+            format: ArchiveFormat::Zip,
+            level: CompressionLevel::Fast,
+            zip_method: ZipMethod::Deflate,
+            password: None,
+            threads: 2,
+        },
+        &ProgressTracker::noop("create"),
+        &cancel,
+    )
+    .unwrap();
+
+    let conv_7z = tmp.path().join("converted.7z");
+    convert_archive(
+        &ConvertOptions {
+            source_archive: src_zip.clone(),
+            output_path: conv_7z.clone(),
+            target_format: ArchiveFormat::SevenZ,
+            level: CompressionLevel::Normal,
+            zip_method: ZipMethod::Deflate,
+            source_password: None,
+            target_password: None,
+            threads: 2,
+        },
+        &ProgressTracker::noop("create"),
+        &cancel,
+    )
+    .unwrap();
+    assert!(conv_7z.exists());
+    assert_eq!(list_archive(&conv_7z, None).unwrap().entry_count, 3);
+
+    // 4. Batch Extract
+    let batch_out = tmp.path().join("batch_out");
+    let batch_res = batch_extract(
+        &BatchExtractOptions {
+            archives: vec![src_zip, conv_7z],
+            target: ExtractTarget::Custom(batch_out.clone()),
+            password: None,
+            overwrite: true,
+            threads: 2,
+        },
+        &ProgressTracker::noop("extract"),
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(batch_res.succeeded, 2);
+    assert!(batch_res.failed.is_empty());
+
+    // 5. Compression Benchmark
+    let report = run_benchmark(2).unwrap();
+    assert_eq!(report.rows.len(), 3);
+    assert!(report.rows.iter().all(|r| r.compress_mb_s > 0.0 && r.decompress_mb_s > 0.0));
+}
