@@ -2,6 +2,7 @@ pub mod detect;
 pub mod formats;
 pub mod model;
 pub mod ops;
+pub mod password_assist;
 pub mod preview;
 pub mod pro;
 pub mod progress;
@@ -19,6 +20,11 @@ pub use ops::{
     resolve_smart_extract_destination, test_archive,
 };
 pub use formats::zip_fmt::{add_to_zip, delete_from_zip, set_zip_comment};
+pub use password_assist::{
+    CompanionFileHint, PasswordCandidate, PasswordHintBundle, PasswordTryResult,
+    discover_password_hints, read_personal_wordlist, try_password_candidates,
+    verify_archive_password,
+};
 pub use pro::{
     ArchiveSearchHit, ArchiveSearchReport, BatchExtractOptions, BatchExtractSummary,
     BenchmarkReport, BenchmarkRow, ConvertOptions, FileHashes, JoinSummary, SplitSummary,

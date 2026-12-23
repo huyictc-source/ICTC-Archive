@@ -649,3 +649,47 @@ fn v1_2_winrar_features_comment_direct_zip_edit_find_and_delete_sources() {
     assert!(search.archives_scanned >= 1);
     assert!(search.hits.iter().any(|h| h.entry_name == "main.rs"));
 }
+
+#[test]
+fn v1_3_smart_password_assistant_hints_and_auto_try() {
+    use rustyrar_core::{
+        discover_password_hints, try_password_candidates, verify_archive_password,
+    };
+
+    let tmp = TempDir::new().unwrap();
+    let cancel = CancelToken::new();
+    let inputs = seed_sample_tree(tmp.path());
+
+    // Archive with password hinted in filename + ZIP comment + companion pass.txt
+    let zip_path = tmp.path().join("BaoCao_pass_ictc2026.zip");
+    create_archive(
+        &CreateOptions {
+            inputs,
+            output_path: zip_path.clone(),
+            format: ArchiveFormat::Zip,
+            level: CompressionLevel::Fast,
+            zip_method: ZipMethod::Deflate,
+            password: Some("ictc2026".to_owned()),
+            comment: Some("Pass giải nén: ictc2026\nThương hiệu ICTC".to_owned()),
+            delete_sources: false,
+            threads: 2,
+        },
+        &ProgressTracker::noop("create"),
+        &cancel,
+    )
+    .unwrap();
+
+    fs::write(tmp.path().join("pass.txt"), "Password: ictc2026\n").unwrap();
+
+    let bundle = discover_password_hints(&zip_path).unwrap();
+    assert!(bundle.archive_comment.as_deref().unwrap_or("").contains("ictc2026"));
+    assert_eq!(bundle.companion_files.len(), 1);
+    assert!(bundle.candidates.iter().any(|c| c.value == "ictc2026"));
+
+    assert!(!verify_archive_password(&zip_path, "wrong-pw").unwrap());
+    assert!(verify_archive_password(&zip_path, "ictc2026").unwrap());
+
+    let res = try_password_candidates(&zip_path, &bundle.candidates).unwrap();
+    assert!(res.found);
+    assert_eq!(res.password.as_deref(), Some("ictc2026"));
+}
