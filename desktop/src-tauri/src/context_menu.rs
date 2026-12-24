@@ -34,7 +34,7 @@ pub fn set_enabled(enable: bool) -> Result<ContextMenuStatus, String> {
     use winreg::enums::HKEY_CURRENT_USER;
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let exts = [".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst"];
+    let exts = [".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst", ".zstd", ".tzst"];
 
     // Always clean legacy flat keys as well as cascade submenu keys
     let clean_all = || {

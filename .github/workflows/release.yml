@@ -7,9 +7,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version without leading v (e.g. 1.0.0)"
-        required: false
-        default: "1.0.0"
+        description: "Release version without leading v (e.g. 1.4.0)"
+        required: true
 
 permissions:
   contents: write
@@ -35,6 +34,10 @@ jobs:
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           Write-Host "Building ICTC Archive $tag ($ver)"
+          $cargoVer = (Select-String -Path "Cargo.toml" -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          if ($cargoVer -ne $ver) {
+            throw "Version mismatch: tag/input is $ver but Cargo.toml has $cargoVer"
+          }
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

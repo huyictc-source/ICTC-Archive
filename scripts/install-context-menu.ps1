@@ -59,7 +59,7 @@ $subItems = @(
     @{ Id = "04_ExtractFolder"; Label = "Extract to Folder"; Cmd = "`"$ExecutablePath`" extract --to-folder `"%1`"" }
 )
 
-foreach ($ext in @(".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst")) {
+foreach ($ext in @(".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst", ".zstd", ".tzst")) {
     $supKey.SetValue($ext, "")
     # Remove any legacy flat entries
     foreach ($legacy in @("Open", "ExtractSmart", "ExtractHere", "ExtractFolder")) {

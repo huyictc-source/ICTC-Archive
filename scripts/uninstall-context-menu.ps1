@@ -7,7 +7,7 @@ $subKeys = @(
     "Software\Classes\Applications\ictc-archive.exe"
 )
 
-foreach ($ext in @(".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst")) {
+foreach ($ext in @(".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".zst", ".zstd", ".tzst")) {
     $subKeys += "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive"
     $subKeys += "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive.Open"
     $subKeys += "Software\Classes\SystemFileAssociations\$ext\shell\ICTCArchive.ExtractSmart"
