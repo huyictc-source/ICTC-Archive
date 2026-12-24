@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRight, CheckCircle2, Download, ExternalLink, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, Download, ShieldCheck, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,6 +24,23 @@ interface UpdateModalProps {
   onSkipVersion: (version: string) => void;
 }
 
+/** Strip raw GitHub compare URLs and markdown link clutter from auto-generated release notes. */
+export function sanitizeReleaseNotes(raw: string): string {
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(
+      (line) =>
+        line.length > 0 &&
+        !/full\s+changelog/i.test(line) &&
+        !/https?:\/\//i.test(line) &&
+        !/github\.com/i.test(line),
+    )
+    .map((line) => line.replace(/^\*\*|\*\*$/g, "").replace(/^#+\s*/, ""))
+    .join("\n")
+    .trim();
+}
+
 export function UpdateModal({
   open,
   onOpenChange,
@@ -46,19 +63,21 @@ export function UpdateModal({
         ? t("updateStageInstalling")
         : t("updateStageDownloading");
 
+  const cleanNotes = sanitizeReleaseNotes(updateInfo.notes || "");
+
   return (
     <Dialog open={open} onOpenChange={(next) => !installing && onOpenChange(next)}>
-      <DialogContent wide>
+      <DialogContent className="max-w-[440px]">
         <DialogHeader>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex size-8 items-center justify-center rounded-[var(--rr-r-8)] bg-[var(--rr-signal-wash)] text-[var(--rr-signal)]">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--rr-r-8)] bg-[var(--rr-signal-wash)] text-[var(--rr-signal)]">
               <Sparkles className="size-4" aria-hidden="true" />
             </span>
-            <div>
-              <DialogTitle>
+            <div className="min-w-0">
+              <DialogTitle className="text-[15px]">
                 {t("updateModalTitle", { version: updateInfo.latestVersion })}
               </DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="text-[12px]">
                 {t("updateModalSubtitle", {
                   current: updateInfo.currentVersion,
                   size: updateInfo.installerSize ? formatBytes(updateInfo.installerSize) : "—",
@@ -68,8 +87,8 @@ export function UpdateModal({
           </div>
         </DialogHeader>
 
-        <div className="mt-4 flex flex-col gap-3">
-          {/* Version transition pill strip */}
+        <div className="mt-3 flex flex-col gap-2.5">
+          {/* Compact version strip */}
           <div className="flex items-center justify-between rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-wash)] px-3 py-2 text-[12px]">
             <div className="flex items-center gap-2 font-mono font-semibold">
               <span className="text-[var(--rr-text-muted)]">v{updateInfo.currentVersion}</span>
@@ -78,34 +97,20 @@ export function UpdateModal({
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--rr-synced)]">
               <ShieldCheck className="size-3.5" aria-hidden="true" />
-              SHA-256 Verified
+              SHA-256
             </span>
           </div>
 
-          {/* Changelog */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] font-semibold text-foreground">
-                {t("updateWhatsNew")}
-              </span>
-              <a
-                href={updateInfo.releaseUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--rr-signal)] hover:underline"
-              >
-                {t("updateOpenReleasePage")}
-                <ExternalLink className="size-3" />
-              </a>
+          {/* Compact notes only if clean non-URL text exists */}
+          {cleanNotes ? (
+            <div className="max-h-28 overflow-y-auto rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-paper)] p-2.5 text-[12px] leading-relaxed whitespace-pre-wrap text-[var(--rr-text-muted)]">
+              {cleanNotes}
             </div>
-            <div className="max-h-40 overflow-y-auto rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-paper)] p-3 text-[12px] leading-relaxed whitespace-pre-wrap text-[var(--rr-text-muted)]">
-              {updateInfo.notes || t("updateNoNotes")}
-            </div>
-          </div>
+          ) : null}
 
           {/* Live download / verification progress */}
           {installing ? (
-            <div className="flex flex-col gap-2 rounded-[var(--rr-r-8)] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] p-3">
+            <div className="flex flex-col gap-1.5 rounded-[var(--rr-r-8)] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] p-2.5">
               <div className="flex items-center justify-between gap-2 text-[12px]">
                 <span className="flex items-center gap-1.5 font-medium text-foreground">
                   {progress?.stage === "verifying" || progress?.stage === "installing" ? (
@@ -140,7 +145,7 @@ export function UpdateModal({
           ) : null}
         </div>
 
-        <DialogFooter className="mt-4 flex items-center justify-between gap-2 sm:justify-between">
+        <DialogFooter className="mt-3 flex items-center justify-between gap-2 sm:justify-between">
           <Button
             type="button"
             variant="ghost"
@@ -153,10 +158,11 @@ export function UpdateModal({
           >
             {t("updateSkipVersion")}
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <Button
               type="button"
               variant="outline"
+              size="sm"
               disabled={installing}
               onClick={() => onOpenChange(false)}
             >
@@ -165,6 +171,7 @@ export function UpdateModal({
             {updateInfo.installerUrl && updateInfo.installerName ? (
               <Button
                 type="button"
+                size="sm"
                 disabled={installing}
                 onClick={() => void onInstallNow()}
               >

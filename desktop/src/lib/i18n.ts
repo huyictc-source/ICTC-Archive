@@ -131,7 +131,7 @@ const MESSAGES = {
     contextMenuDesc:
       'Thêm "Nén bằng ICTC Archive", "Giải nén thông minh", "Giải nén tại đây" vào menu chuột phải (HKCU, không cần quyền Admin, gỡ sạch hoàn toàn).',
     updatesTitle: "Cập nhật phiên bản",
-    checkingUpdates: "Đang kiểm tra bản mới từ GitHub Releases…",
+    checkingUpdates: "Đang kiểm tra phiên bản mới…",
     updateNewAvailable: "Có phiên bản mới: v{latest} (hiện tại: v{current})",
     upToDate: "Bạn đang dùng phiên bản mới nhất (v{current})",
     currentVersion: "Phiên bản hiện tại: v{current}",
@@ -219,14 +219,14 @@ const MESSAGES = {
     updateModalSubtitle: "Phiên bản hiện tại: v{current} · Gói cài đặt: {size}",
     updateWhatsNew: "Thay đổi trong phiên bản này",
     updateNoNotes: "Bản cập nhật cải thiện hiệu năng, giao diện và sửa lỗi.",
-    updateStageDownloading: "Đang tải bộ cài đặt từ GitHub Releases…",
+    updateStageDownloading: "Đang tải gói cập nhật…",
     updateStageVerifying: "Đang xác thực mã toàn vẹn SHA-256…",
     updateStageInstalling: "Đang khởi chạy trình cài đặt & tự động mở lại ứng dụng…",
     updateSkipVersion: "Bỏ qua bản này",
     updateRemindLater: "Nhắc tôi sau",
     updateOpenReleasePage: "Xem trên GitHub",
     autoCheckUpdatesLabel: "Tự động kiểm tra cập nhật khi mở ứng dụng",
-    autoCheckUpdatesDesc: "Kiểm tra bản mới từ GitHub Releases và hiển thị hộp thoại cập nhật trực quan.",
+    autoCheckUpdatesDesc: "Tự động kiểm tra và thông báo gọn khi có phiên bản mới.",
 
     // v1.2.0 WinRAR-inspired Pro upgrades
     profilesLabel: "Hồ sơ nén nhanh (Profile)",
@@ -286,7 +286,7 @@ const MESSAGES = {
     settingsVaultEmpty: "Chưa có mật khẩu nào trong kho cá nhân.",
     settingsVaultClearAll: "Xóa toàn bộ kho",
     settingsPrivacyTitle: "100% Ngoại tuyến & Riêng tư",
-    settingsPrivacyDesc: "ICTC Archive không quảng cáo, không tài khoản, không thu thập dữ liệu. Chỉ kết nối GitHub khi kiểm tra bản cập nhật.",
+    settingsPrivacyDesc: "ICTC Archive không quảng cáo, không tài khoản, không thu thập dữ liệu. Chỉ kết nối máy chủ cập nhật khi kiểm tra bản mới.",
     settingsSupportedFormats: "Định dạng hỗ trợ",
   },
   en: {
@@ -415,7 +415,7 @@ const MESSAGES = {
     contextMenuDesc:
       'Adds "Compress with ICTC Archive", "Smart Extract", and "Extract Here" to right-click menus under current user (HKCU, reversible, no admin required).',
     updatesTitle: "Updates",
-    checkingUpdates: "Checking GitHub Releases for updates…",
+    checkingUpdates: "Checking for updates…",
     updateNewAvailable: "New version available: v{latest} (installed: v{current})",
     upToDate: "You are up to date (v{current})",
     currentVersion: "Current version: v{current}",
@@ -503,14 +503,14 @@ const MESSAGES = {
     updateModalSubtitle: "Installed: v{current} · Installer size: {size}",
     updateWhatsNew: "What's new in this release",
     updateNoNotes: "Performance improvements, UI refinements, and bug fixes.",
-    updateStageDownloading: "Downloading installer from GitHub Releases…",
+    updateStageDownloading: "Downloading update package…",
     updateStageVerifying: "Verifying SHA-256 integrity checksum…",
     updateStageInstalling: "Launching installer & relaunching ICTC Archive…",
     updateSkipVersion: "Skip this version",
     updateRemindLater: "Remind me later",
     updateOpenReleasePage: "View on GitHub",
     autoCheckUpdatesLabel: "Automatically check for updates on startup",
-    autoCheckUpdatesDesc: "Checks GitHub Releases and shows the interactive update dialog when a newer version is published.",
+    autoCheckUpdatesDesc: "Automatically checks and notifies you when a newer version is available.",
 
     // v1.2.0 WinRAR-inspired Pro upgrades
     profilesLabel: "Quick compression profiles",
@@ -570,7 +570,7 @@ const MESSAGES = {
     settingsVaultEmpty: "Your local password vault is currently empty.",
     settingsVaultClearAll: "Clear vault",
     settingsPrivacyTitle: "100% Offline & Private",
-    settingsPrivacyDesc: "Zero ads, zero accounts, zero telemetry. Connects only to GitHub Releases when checking for updates.",
+    settingsPrivacyDesc: "Zero ads, zero accounts, zero telemetry. Connects only when checking for updates.",
     settingsSupportedFormats: "Supported formats",
   },
 } as const;

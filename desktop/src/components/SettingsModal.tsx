@@ -3,7 +3,6 @@ import {
   AlertCircle,
   Check,
   Download,
-  ExternalLink,
   Eye,
   EyeOff,
   Info,
@@ -487,55 +486,47 @@ export function SettingsModal({
                     </Field>
                   </div>
 
-                  <div className="flex flex-col gap-3 rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-frame)] p-3.5">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-[13px] font-semibold text-foreground">
-                          {checkingUpdate
-                            ? t("checkingUpdates")
-                            : updateInfo?.updateAvailable
-                              ? t("updateNewAvailable", {
-                                  latest: updateInfo.latestVersion,
-                                  current: appVersion,
-                                })
-                              : updateInfo
-                                ? t("upToDate", { current: appVersion })
-                                : t("currentVersion", { current: appVersion })}
-                        </span>
-                        <span className="flex items-center gap-1 text-[11px] text-[var(--rr-synced)]">
-                          <ShieldCheck className="size-3.5" />
-                          GitHub Releases · SHA-256 Verified
-                        </span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={checkingUpdate || installingUpdate}
-                          onClick={() => void onCheckUpdate()}
-                        >
-                          {checkingUpdate ? t("checking") : t("checkNow")}
-                        </Button>
-                        {updateInfo?.updateAvailable &&
-                        updateInfo.installerUrl &&
-                        updateInfo.installerName ? (
-                          <Button
-                            size="sm"
-                            disabled={installingUpdate}
-                            onClick={() => void onInstallUpdate()}
-                          >
-                            <Download data-icon="inline-start" />
-                            {installingUpdate ? t("updating") : t("updateNow")}
-                          </Button>
-                        ) : null}
-                      </div>
+                  <div className="flex items-center justify-between gap-3 rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-frame)] px-3.5 py-3">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <span className="truncate text-[13px] font-semibold text-foreground">
+                        {checkingUpdate
+                          ? t("checkingUpdates")
+                          : updateInfo?.updateAvailable
+                            ? t("updateNewAvailable", {
+                                latest: updateInfo.latestVersion,
+                                current: appVersion,
+                              })
+                            : updateInfo
+                              ? t("upToDate", { current: appVersion })
+                              : t("currentVersion", { current: appVersion })}
+                      </span>
+                      <span className="flex items-center gap-1 text-[11px] text-[var(--rr-synced)]">
+                        <ShieldCheck className="size-3.5" />
+                        ICTC Update · SHA-256 Verified
+                      </span>
                     </div>
-
-                    {updateInfo?.updateAvailable && updateInfo.notes ? (
-                      <div className="max-h-32 overflow-y-auto rounded-[var(--rr-r-4)] border border-[var(--rr-line)] bg-[var(--rr-paper)] p-2.5 text-[11px] whitespace-pre-wrap text-[var(--rr-text-muted)]">
-                        {updateInfo.notes.slice(0, 700)}
-                      </div>
-                    ) : null}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={checkingUpdate || installingUpdate}
+                        onClick={() => void onCheckUpdate()}
+                      >
+                        {checkingUpdate ? t("checking") : t("checkNow")}
+                      </Button>
+                      {updateInfo?.updateAvailable &&
+                      updateInfo.installerUrl &&
+                      updateInfo.installerName ? (
+                        <Button
+                          size="sm"
+                          disabled={installingUpdate}
+                          onClick={() => void onInstallUpdate()}
+                        >
+                          <Download data-icon="inline-start" />
+                          {installingUpdate ? t("updating") : t("updateNow")}
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
 
                   {updateError ? (
@@ -564,15 +555,6 @@ export function SettingsModal({
                       <p className="text-[12px] text-[var(--rr-text-muted)]">
                         {t("aboutDesc", { version: appVersion })}
                       </p>
-                      <a
-                        href="https://github.com/huyictc-source/ICTC-Archive"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="mt-1 inline-flex items-center gap-1 text-[12px] font-medium text-[var(--rr-signal)] hover:underline"
-                      >
-                        github.com/huyictc-source/ICTC-Archive
-                        <ExternalLink className="size-3" />
-                      </a>
                     </div>
                   </div>
 
