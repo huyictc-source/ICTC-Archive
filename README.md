@@ -28,8 +28,8 @@
 
 | Gói phát hành | Liên kết tải trực tiếp (Bản mới nhất) |
 | --- | --- |
-| **Bộ cài đặt Windows (Khuyên dùng)** | [ICTC-Archive-v1.3.2-windows-x64-setup.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.3.2-windows-x64-setup.exe) |
-| **Bản Portable (Không cần cài đặt)** | [ICTC-Archive-v1.3.2-windows-x64.zip](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.3.2-windows-x64.zip) |
+| **Bộ cài đặt Windows (Khuyên dùng)** | [ICTC-Archive-v1.4.0-windows-x64-setup.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.4.0-windows-x64-setup.exe) |
+| **Bản Portable (Không cần cài đặt)** | [ICTC-Archive-v1.4.0-windows-x64.zip](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.4.0-windows-x64.zip) |
 | **Ứng dụng Desktop (`.exe`)** | [ictc-archive.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ictc-archive.exe) |
 | **Công cụ dòng lệnh CLI (`.exe`)** | [ictc-archive-cli.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ictc-archive-cli.exe) |
 

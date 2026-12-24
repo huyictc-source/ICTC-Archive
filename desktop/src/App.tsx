@@ -57,6 +57,7 @@ import {
   windowControls,
 } from "@/lib/tauri";
 import { basename, dirname, formatBytes, stripArchiveExtension } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import type {
   ArchiveEntry,
   ArchiveListing,
@@ -87,6 +88,7 @@ const SKIPPED_VERSION_STORAGE_KEY = "ictc.archive.skippedVersion";
 const PASSWORD_VAULT_STORAGE_KEY = "ictc.archive.passwordVault";
 
 export function App() {
+  const { t } = useI18n();
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (saved === "system" || saved === "dark" || saved === "gray" || saved === "light") return saved;
@@ -199,7 +201,7 @@ export function App() {
     enabled: false,
     executable: null,
   });
-  const [appVersion, setAppVersion] = useState("1.3.2");
+  const [appVersion, setAppVersion] = useState("1.4.0");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -272,7 +274,7 @@ export function App() {
   );
 
   const openArchive = useCallback(
-    async (path: string, password: string | null = null, recordHist = true) => {
+    async (path: string, password: string | null = null, recordHist = true): Promise<boolean> => {
       setBannerError(null);
       try {
         const data = await listArchive(path, password);
@@ -291,20 +293,22 @@ export function App() {
         if (recordHist) {
           pushHistory({ kind: "archive", path, subPath: "" });
         }
+        return true;
       } catch (err) {
         const e = err as { code?: string; message?: string };
         if (e?.code === "password_required" || e?.code === "invalid_password") {
           setPendingPasswordTarget({ path, action: "open" });
           setPasswordPromptErr(
-            e.code === "invalid_password" ? "Incorrect password. Try again." : null,
+            e.code === "invalid_password" ? t("incorrectPassword") : null,
           );
           setPasswordPromptOpen(true);
         } else {
           setBannerError(e?.message ?? String(err));
         }
+        return false;
       }
     },
-    [pushHistory, recordRecentArchive],
+    [pushHistory, recordRecentArchive, t],
   );
 
   // Startup initialization + Tauri event listeners
@@ -344,18 +348,22 @@ export function App() {
         setLastOutcome(payload);
         if (payload.ok && payload.summary && pendingActionRef.current === "open_created") {
           pendingActionRef.current = null;
+          openAfterExtractRef.current = false;
           openArchive(payload.summary.outputPath);
         } else if (payload.ok && payload.summary && openAfterExtractRef.current) {
           openAfterExtractRef.current = false;
           void openFolderInExplorer(payload.summary.outputPath);
-        } else if (!payload.ok && (payload.errorCode === "password_required" || payload.errorCode === "invalid_password")) {
-          const pwArchive = activeArchiveRef.current;
-          if (pwArchive) {
-            setPendingPasswordTarget({ path: pwArchive, action: "extract_folder" });
-            setPasswordPromptErr(
-              payload.errorCode === "invalid_password" ? "Incorrect password." : null,
-            );
-            setPasswordPromptOpen(true);
+        } else {
+          openAfterExtractRef.current = false;
+          if (!payload.ok && (payload.errorCode === "password_required" || payload.errorCode === "invalid_password")) {
+            const pwArchive = activeArchiveRef.current;
+            if (pwArchive) {
+              setPendingPasswordTarget({ path: pwArchive, action: "extract_folder" });
+              setPasswordPromptErr(
+                payload.errorCode === "invalid_password" ? t("incorrectPassword") : null,
+              );
+              setPasswordPromptOpen(true);
+            }
           }
         }
       });
@@ -1033,7 +1041,7 @@ export function App() {
                     onClick={() => setCommentDialogOpen(true)}
                     className="shrink-0 cursor-pointer text-[11px] font-medium text-[var(--rr-signal)] hover:underline"
                   >
-                    Edit
+                    {t("editLabel")}
                   </button>
                 ) : null}
               </div>
@@ -1047,7 +1055,7 @@ export function App() {
                   onClick={() => setBannerError(null)}
                   className="ml-2 cursor-pointer text-[12px] font-medium underline"
                 >
-                  Dismiss
+                  {t("dismiss")}
                 </button>
               </div>
             ) : null}
@@ -1123,41 +1131,54 @@ export function App() {
               ) : null}
             </div>
 
-            {/* Arke Status Chip Strip */}
+            {/* Status Footer Strip */}
             <footer className="flex h-7 shrink-0 items-center justify-between border-t border-[var(--rr-line)] px-3 text-[12px] tabular-nums text-[var(--rr-text-muted)]">
               <div className="flex items-center gap-3">
                 {listing ? (
                   <>
                     <span>
-                      {visibleArchiveRows.length} items ({listing.entryCount} files, {listing.folderCount} folders)
+                      {t("footerItemsArchive", {
+                        visible: visibleArchiveRows.length,
+                        files: listing.entryCount,
+                        folders: listing.folderCount,
+                      })}
                     </span>
                     {selectedPaths.size > 0 ? (
                       <span className="text-foreground">
-                        {selectedPaths.size} selected ({formatBytes(selectedSizeSum)})
+                        {t("footerSelected", {
+                          count: selectedPaths.size,
+                          size: formatBytes(selectedSizeSum),
+                        })}
                       </span>
                     ) : null}
                   </>
                 ) : diskPath ? (
                   <>
-                    <span>{visibleDiskItems.length} items</span>
+                    <span>{t("footerItemsDisk", { count: visibleDiskItems.length })}</span>
                     {selectedPaths.size > 0 ? (
                       <span className="text-foreground">
-                        {selectedPaths.size} selected ({formatBytes(selectedSizeSum)})
+                        {t("footerSelected", {
+                          count: selectedPaths.size,
+                          size: formatBytes(selectedSizeSum),
+                        })}
                       </span>
                     ) : null}
                   </>
                 ) : (
-                  <span>Ready</span>
+                  <span>{t("footerReady")}</span>
                 )}
               </div>
 
               <div className="flex items-center gap-3">
                 {listing ? (
                   <span>
-                    Archive: {formatBytes(listing.archiveSize)} · Uncompressed: {formatBytes(listing.totalUncompressed)}
+                    {t("footerArchiveSummary", {
+                      archive: formatBytes(listing.archiveSize),
+                      uncompressed: formatBytes(listing.totalUncompressed),
+                    })}
                   </span>
                 ) : (
-                  <span>Drag files here to compress or extract</span>
+                  <span>{t("footerDragHint")}</span>
                 )}
               </div>
             </footer>
@@ -1231,7 +1252,8 @@ export function App() {
             if (!pendingPasswordTarget) return;
             const targetArchive = pendingPasswordTarget.path;
             const action = pendingPasswordTarget.action;
-            await openArchive(targetArchive, pw);
+            const unlocked = await openArchive(targetArchive, pw);
+            if (!unlocked) return;
             if (action === "extract_folder") {
               void runExtract({ mode: "to_folder" }, true, pw, undefined, targetArchive);
             } else if (action === "extract_here") {

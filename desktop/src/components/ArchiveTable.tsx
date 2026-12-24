@@ -17,6 +17,7 @@ import { Empty } from "@/components/ui/primitives";
 import { FileTypeIcon } from "@/components/FileIcons";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatRatio } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import type { ArchiveEntry, DiskItem } from "@/types/archive";
 
 export type SortField = "name" | "size" | "packed" | "ratio" | "modified";
@@ -72,6 +73,7 @@ export function ArchiveTable({
   isSearchActive,
   dropHover,
 }: ArchiveTableProps) {
+  const { t } = useI18n();
   const sortedArchiveRows = useMemo(() => {
     const copy = [...archiveRows];
     copy.sort((a, b) => {
@@ -128,22 +130,22 @@ export function ArchiveTable({
       <div className="relative flex flex-1 flex-col">
         <Empty
           icon={<FolderArchive />}
-          title="Open or drop an archive"
-          description="Inspect .zip, .rar, .7z, .tar.gz, and .zst archives, preview files before extracting, or drop local folders to compress them."
+          title={t("emptyTitle")}
+          description={t("emptyDesc")}
           actions={
             <>
               <Button onClick={onOpenArchiveDialog}>
                 <FolderOpen data-icon="inline-start" />
-                Open archive
+                {t("openArchive")}
               </Button>
               <Button variant="outline" onClick={onOpenCreateDialog}>
                 <PackagePlus data-icon="inline-start" />
-                Create archive
+                {t("createArchive")}
               </Button>
             </>
           }
         />
-        {dropHover ? <DropOverlay message="Drop to open archive or compress files" /> : null}
+        {dropHover ? <DropOverlay message={t("dropHintEmpty")} /> : null}
       </div>
     );
   }
@@ -155,9 +157,9 @@ export function ArchiveTable({
         role="row"
         className="grid h-[30px] shrink-0 grid-cols-[minmax(220px,1fr)_92px_92px_84px_144px_92px] items-center border-b border-[var(--rr-line)] px-4 text-[12px] font-medium text-[var(--rr-text-subtle)]"
       >
-        <SortHeader label="Name" field="name" active={sortField} dir={sortDir} onClick={onSortChange} />
+        <SortHeader label={t("colName")} field="name" active={sortField} dir={sortDir} onClick={onSortChange} />
         <SortHeader
-          label="Size"
+          label={t("colSize")}
           field="size"
           align="right"
           active={sortField}
@@ -165,7 +167,7 @@ export function ArchiveTable({
           onClick={onSortChange}
         />
         <SortHeader
-          label={mode === "archive" ? "Packed" : "Type"}
+          label={mode === "archive" ? t("colPacked") : t("colType")}
           field="packed"
           align="right"
           active={sortField}
@@ -173,7 +175,7 @@ export function ArchiveTable({
           onClick={onSortChange}
         />
         <SortHeader
-          label={mode === "archive" ? "Ratio" : " "}
+          label={mode === "archive" ? t("colRatio") : " "}
           field="ratio"
           align="right"
           active={sortField}
@@ -181,14 +183,14 @@ export function ArchiveTable({
           onClick={onSortChange}
         />
         <SortHeader
-          label="Modified"
+          label={t("colModified")}
           field="modified"
           align="right"
           active={sortField}
           dir={sortDir}
           onClick={onSortChange}
         />
-        <span className="text-right">Method</span>
+        <span className="text-right">{t("colMethod")}</span>
       </div>
 
       {/* Scrollable File Rows */}
@@ -196,11 +198,9 @@ export function ArchiveTable({
         {mode === "archive" && sortedArchiveRows.length === 0 ? (
           <Empty
             icon={<FolderArchive />}
-            title={isSearchActive ? "No matching entries" : "Folder is empty"}
+            title={isSearchActive ? t("noMatchingEntries") : t("folderEmpty")}
             description={
-              isSearchActive
-                ? "Clear the filter or change archive scope in the sidebar."
-                : "This folder inside the archive contains no files."
+              isSearchActive ? t("noMatchingEntriesDesc") : t("folderEmptyArchiveDesc")
             }
           />
         ) : null}
@@ -208,8 +208,8 @@ export function ArchiveTable({
         {mode === "disk" && sortedDiskItems.length === 0 ? (
           <Empty
             icon={<FolderOpen />}
-            title="Folder is empty"
-            description="No files match the current filter in this directory."
+            title={t("folderEmpty")}
+            description={t("folderEmptyDiskDesc")}
           />
         ) : null}
 
@@ -296,7 +296,7 @@ export function ArchiveTable({
                       </span>
 
                       <span className="truncate text-right text-[12px] text-[var(--rr-text-subtle)]">
-                        {e.isDir ? "Folder" : (e.method ?? "-")}
+                        {e.isDir ? t("typeFolder") : (e.method ?? "-")}
                       </span>
                     </div>
                   </ContextMenu.Trigger>
@@ -306,19 +306,19 @@ export function ArchiveTable({
                       <ContextMenu.Group>
                         <CtxItem
                           icon={<Eye className="size-4" />}
-                          label={e.isDir ? "Open folder" : "Preview"}
+                          label={e.isDir ? t("ctxOpenFolder") : t("preview")}
                           onSelect={() =>
                             e.isDir ? onOpenArchiveEntry(row) : onPreviewEntry(e)
                           }
                         />
                         <CtxItem
                           icon={<FolderOutput className="size-4" />}
-                          label="Extract to folder"
+                          label={t("extractToFolder")}
                           onSelect={onExtractSelectedToFolder}
                         />
                         <CtxItem
                           icon={<HardDriveDownload className="size-4" />}
-                          label="Extract here"
+                          label={t("extractHere")}
                           onSelect={onExtractSelectedHere}
                         />
                       </ContextMenu.Group>
@@ -326,7 +326,7 @@ export function ArchiveTable({
                       <ContextMenu.Group>
                         <CtxItem
                           icon={<Copy className="size-4" />}
-                          label="Copy archive path"
+                          label={t("ctxCopyArchivePath")}
                           onSelect={() => navigator.clipboard?.writeText(e.path)}
                         />
                       </ContextMenu.Group>
@@ -375,7 +375,7 @@ export function ArchiveTable({
                       </span>
 
                       <span className="text-right text-[12px] text-[var(--rr-text-subtle)]">
-                        {item.isDir ? "Folder" : item.isArchive ? "Archive" : "File"}
+                        {item.isDir ? t("typeFolder") : item.isArchive ? t("typeArchive") : t("typeFile")}
                       </span>
 
                       <span className="text-right text-[12px] text-[var(--rr-text-subtle)]">-</span>
@@ -385,7 +385,7 @@ export function ArchiveTable({
                       </span>
 
                       <span className="text-right text-[12px] text-[var(--rr-text-subtle)]">
-                        Disk
+                        {t("typeDisk")}
                       </span>
                     </div>
                   </ContextMenu.Trigger>
@@ -395,12 +395,18 @@ export function ArchiveTable({
                       <ContextMenu.Group>
                         <CtxItem
                           icon={<FolderOpen className="size-4" />}
-                          label={item.isArchive ? "Open archive" : item.isDir ? "Open folder" : "Select"}
+                          label={
+                            item.isArchive
+                              ? t("openArchive")
+                              : item.isDir
+                                ? t("ctxOpenFolder")
+                                : t("ctxSelect")
+                          }
                           onSelect={() => onOpenDiskItem(item)}
                         />
                         <CtxItem
                           icon={<PackagePlus className="size-4" />}
-                          label="Compress with RustyRAR…"
+                          label={t("ctxCompressWithIctc")}
                           onSelect={onCreateFromDiskSelection}
                         />
                       </ContextMenu.Group>
@@ -408,7 +414,7 @@ export function ArchiveTable({
                       <ContextMenu.Group>
                         <CtxItem
                           icon={<Copy className="size-4" />}
-                          label="Copy path"
+                          label={t("ctxCopyPath")}
                           onSelect={() => navigator.clipboard?.writeText(item.path)}
                         />
                       </ContextMenu.Group>
@@ -419,7 +425,7 @@ export function ArchiveTable({
             })}
       </div>
 
-      {dropHover ? <DropOverlay message="Drop files to compress, or drop an archive to open" /> : null}
+      {dropHover ? <DropOverlay message={t("dropHintList")} /> : null}
     </div>
   );
 }

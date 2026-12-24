@@ -757,18 +757,39 @@ export function ProToolsDialog({
             </Field>
 
             {batchRes ? (
-              <Alert>
-                <CheckCircle2 className="size-4 shrink-0 text-[var(--rr-synced)]" />
-                <span>
-                  {t("batchDone", {
-                    ok: batchRes.succeeded,
-                    total: batchRes.totalArchives,
-                    files: batchRes.totalFiles,
-                    size: formatBytes(batchRes.totalBytes),
-                    ms: batchRes.elapsedMs,
-                  })}
-                </span>
-              </Alert>
+              <div className="flex flex-col gap-2">
+                <Alert variant={batchRes.failed.length > 0 && batchRes.succeeded === 0 ? "destructive" : "default"}>
+                  {batchRes.failed.length > 0 && batchRes.succeeded === 0 ? (
+                    <AlertCircle className="size-4 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="size-4 shrink-0 text-[var(--rr-synced)]" />
+                  )}
+                  <span>
+                    {t("batchDone", {
+                      ok: batchRes.succeeded,
+                      total: batchRes.totalArchives,
+                      files: batchRes.totalFiles,
+                      size: formatBytes(batchRes.totalBytes),
+                      ms: batchRes.elapsedMs,
+                    })}
+                  </span>
+                </Alert>
+                {batchRes.failed.length > 0 ? (
+                  <Alert variant="destructive">
+                    <AlertCircle className="size-4 shrink-0" />
+                    <div className="flex min-w-0 flex-col gap-1 text-[11px]">
+                      <span className="font-semibold">
+                        {t("batchFailedCount", { count: batchRes.failed.length })}
+                      </span>
+                      {batchRes.failed.map(([path, msg]) => (
+                        <span key={path} className="truncate font-mono">
+                          {basename(path)}: {msg}
+                        </span>
+                      ))}
+                    </div>
+                  </Alert>
+                ) : null}
+              </div>
             ) : null}
 
             {batchErr ? (
