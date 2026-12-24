@@ -693,3 +693,44 @@ fn v1_3_smart_password_assistant_hints_and_auto_try() {
     assert!(res.found);
     assert_eq!(res.password.as_deref(), Some("ictc2026"));
 }
+
+#[test]
+fn v1_4_audit_regressions_delete_sources_and_unicode_hints() {
+    use rustyrar_core::discover_password_hints;
+
+    let tmp = TempDir::new().unwrap();
+    let cancel = CancelToken::new();
+
+    // 1. delete_sources must NOT delete a directory that contains the output archive itself
+    let folder = tmp.path().join("my_folder");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("doc.txt"), "keep archive safe").unwrap();
+    let archive_inside = folder.join("inside.zip");
+
+    create_archive(
+        &CreateOptions {
+            inputs: vec![folder.clone()],
+            output_path: archive_inside.clone(),
+            format: ArchiveFormat::Zip,
+            level: CompressionLevel::Fast,
+            zip_method: ZipMethod::Deflate,
+            password: None,
+            comment: None,
+            delete_sources: true,
+            threads: 2,
+        },
+        &ProgressTracker::noop("create"),
+        &cancel,
+    )
+    .unwrap();
+    assert!(archive_inside.exists(), "output archive inside source dir must survive");
+
+    // 2. Unicode case-length-changing characters (e.g. Turkish İ) must never panic hint extraction
+    let unicode_zip = tmp.path().join("İstanbul_pass_safe99.zip");
+    fs::write(&unicode_zip, b"not a zip").unwrap();
+    let hints = discover_password_hints(&unicode_zip).unwrap();
+    assert!(hints.candidates.iter().any(|c| c.value == "safe99"));
+
+    // 3. Windows reserved device names with trailing space before dot must be rejected
+    assert!(rustyrar_core::sanitize_extract_path(tmp.path(), "CON .txt").is_err());
+}

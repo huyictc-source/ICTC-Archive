@@ -75,6 +75,40 @@ fn push_candidate(
     }
 }
 
+/// Find `needle_lower` case-insensitively inside `haystack` (respecting word boundary before
+/// the keyword) and return the remainder slice of `haystack` safely without byte-offset panics.
+fn slice_after_keyword_ci<'a>(haystack: &'a str, needle_lower: &str) -> Option<&'a str> {
+    let needle_chars: Vec<char> = needle_lower.chars().collect();
+    if needle_chars.is_empty() {
+        return None;
+    }
+    let char_indices: Vec<(usize, char)> = haystack.char_indices().collect();
+    if char_indices.len() < needle_chars.len() {
+        return None;
+    }
+    'outer: for start in 0..=(char_indices.len() - needle_chars.len()) {
+        // Require a non-alphanumeric boundary before the keyword to avoid matching "bypass"/"keyboard"
+        if start > 0 && char_indices[start - 1].1.is_alphanumeric() {
+            continue;
+        }
+        for (j, &nc) in needle_chars.iter().enumerate() {
+            let hc = char_indices[start + j].1;
+            let mut lower_iter = hc.to_lowercase();
+            if lower_iter.next() != Some(nc) || lower_iter.next().is_some() {
+                continue 'outer;
+            }
+        }
+        let end_idx = start + needle_chars.len();
+        let byte_pos = if end_idx < char_indices.len() {
+            char_indices[end_idx].0
+        } else {
+            haystack.len()
+        };
+        return Some(&haystack[byte_pos..]);
+    }
+    None
+}
+
 /// Extract password hints from lines of text (ZIP comment or companion `.txt` file).
 fn extract_candidates_from_text(
     text: &str,
@@ -94,7 +128,6 @@ fn extract_candidates_from_text(
         "pwd",
         "pw",
         "mk",
-        "key",
     ];
 
     let non_empty_lines: Vec<&str> = text
@@ -113,17 +146,14 @@ fn extract_candidates_from_text(
     }
 
     for line in non_empty_lines {
-        let lower = line.to_lowercase();
         for kw in &keywords {
-            if let Some(pos) = lower.find(kw) {
-                let after = &line[pos + kw.len()..];
+            if let Some(after) = slice_after_keyword_ci(line, kw) {
                 let trimmed = after
                     .trim_start_matches(|c: char| matches!(c, ' ' | '\t' | ':' | '=' | '-' | '_' | '→' | '>'))
                     .trim();
                 if trimmed.is_empty() {
                     continue;
                 }
-                // First token (without trailing explanation) and full trimmed remainder if short
                 if let Some(first_tok) = trimmed.split_whitespace().next() {
                     push_candidate(out, seen, first_tok, source, source_label);
                 }
@@ -148,12 +178,10 @@ fn extract_candidates_from_filename(
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| stem.clone());
 
-    let lower = stem.to_lowercase();
     let markers = ["password", "matkhau", "pass", "pwd", "pw", "mk"];
 
     for marker in markers {
-        if let Some(idx) = lower.find(marker) {
-            let after = &stem[idx + marker.len()..];
+        if let Some(after) = slice_after_keyword_ci(&stem, marker) {
             let cleaned = after.trim_start_matches(|c: char| {
                 matches!(c, '_' | '-' | ' ' | '=' | ':' | '(' | '[')
             });
@@ -165,7 +193,6 @@ fn extract_candidates_from_filename(
                 .take_while(|c| !matches!(c, ' ' | ')' | ']' | '}' | ',' | ';'))
                 .collect();
             push_candidate(out, seen, &token, "filename", &fname);
-            // Also try splitting on `_` or `-` if there are trailing tags
             if let Some(first_seg) = token.split(['_', '-']).next() {
                 push_candidate(out, seen, first_seg, "filename", &fname);
             }
@@ -200,7 +227,7 @@ fn is_companion_text_file(path: &Path, archive_stem_lower: &str) -> bool {
         return false;
     };
     let ext_lower = ext.to_ascii_lowercase();
-    if !matches!(ext_lower.as_str(), "txt" | "md" | "nfo" | "log" | "ini") {
+    if !matches!(ext_lower.as_str(), "txt" | "md" | "nfo") {
         return false;
     }
     let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
@@ -210,9 +237,10 @@ fn is_companion_text_file(path: &Path, archive_stem_lower: &str) -> bool {
     if stem_lower == archive_stem_lower || stem_lower.starts_with(archive_stem_lower) {
         return true;
     }
-    let hint_names = [
+    let exact_names = [
         "pass",
         "password",
+        "passwords",
         "matkhau",
         "mat_khau",
         "mat-khau",
@@ -221,12 +249,10 @@ fn is_companion_text_file(path: &Path, archive_stem_lower: &str) -> bool {
         "huongdan",
         "huong_dan",
         "huong-dan",
-        "key",
-        "serial",
-        "info",
-        "note",
     ];
-    hint_names.iter().any(|k| stem_lower.contains(k))
+    exact_names
+        .iter()
+        .any(|k| stem_lower == *k || stem_lower.starts_with(&format!("{k}_")) || stem_lower.starts_with(&format!("{k}-")))
 }
 
 /// Inspect filename, ZIP comment, and companion `.txt` files beside the archive for password hints.
@@ -317,26 +343,38 @@ pub fn verify_archive_password(archive_path: &Path, password: &str) -> Result<bo
     match format {
         ArchiveFormat::Zip => {
             let mut archive = zip::ZipArchive::new(BufReader::new(File::open(archive_path)?))?;
+            // Prefer the smallest encrypted file entry and read it completely to EOF so
+            // AES-256 HMAC / ZipCrypto CRC32 is strictly validated with zero false positives.
+            let mut encrypted_indices: Vec<(usize, u64)> = Vec::new();
             for i in 0..archive.len() {
-                match archive.by_index_decrypt(i, password.as_bytes()) {
+                match archive.by_index(i) {
+                    Ok(e) => {
+                        if !e.is_dir() && e.encrypted() {
+                            encrypted_indices.push((i, e.size()));
+                        }
+                    }
+                    Err(zip::result::ZipError::UnsupportedArchive(_)) => {
+                        encrypted_indices.push((i, 0));
+                    }
+                    Err(_) => {}
+                }
+            }
+            if encrypted_indices.is_empty() {
+                return Ok(true);
+            }
+            encrypted_indices.sort_by_key(|&(_, sz)| sz);
+            for (idx, _) in encrypted_indices {
+                match archive.by_index_decrypt(idx, password.as_bytes()) {
                     Ok(mut entry) => {
                         if entry.is_dir() {
                             continue;
                         }
-                        let mut buf = [0u8; 4096];
-                        let mut read_ok = true;
-                        // Read up to 4 KB to validate decryption stream & CRC/MAC
-                        if entry.read(&mut buf).is_err() {
-                            read_ok = false;
-                        }
-                        return Ok(read_ok);
+                        return Ok(std::io::copy(&mut entry, &mut std::io::sink()).is_ok());
                     }
-                    Err(zip::result::ZipError::InvalidPassword) => return Ok(false),
-                    Err(zip::result::ZipError::UnsupportedArchive(_)) => return Ok(false),
                     Err(_) => return Ok(false),
                 }
             }
-            Ok(true)
+            Ok(false)
         }
         ArchiveFormat::SevenZ => {
             let pw = sevenz_rust::Password::from(password);

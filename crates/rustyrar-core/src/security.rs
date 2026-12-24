@@ -155,7 +155,7 @@ pub fn verify_contained_path(
 }
 
 fn is_windows_reserved_name(segment: &str) -> bool {
-    let stem = segment.split('.').next().unwrap_or(segment);
+    let stem = segment.split('.').next().unwrap_or(segment).trim_end_matches(' ');
     let upper = stem.to_ascii_uppercase();
     matches!(
         upper.as_str(),

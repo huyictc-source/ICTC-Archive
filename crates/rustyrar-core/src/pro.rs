@@ -401,6 +401,14 @@ pub fn join_volumes(first_part: &Path, output_path: &Path) -> Result<JoinSummary
         }
     };
 
+    if let (Ok(in_c), Ok(out_c)) = (fs::canonicalize(first_part), fs::canonicalize(output_path)) {
+        if in_c == out_c {
+            return Err(RustyRarError::InvalidInput(
+                "output path cannot overwrite the first volume part".to_owned(),
+            ));
+        }
+    }
+
     if let Some(out_parent) = output_path.parent() {
         if !out_parent.as_os_str().is_empty() {
             fs::create_dir_all(out_parent)?;

@@ -529,26 +529,46 @@ pub fn build_rayon_pool(threads: usize) -> Result<rayon::ThreadPool, RustyRarErr
         .map_err(|e| RustyRarError::Other(format!("failed to initialize worker pool: {e}")))
 }
 
+fn unique_temp_path(archive_path: &Path, tag: &str) -> std::path::PathBuf {
+    let parent = archive_path.parent().unwrap_or_else(|| Path::new("."));
+    let fname = archive_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "archive.zip".to_owned());
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    parent.join(format!(".{fname}.{tag}-{}-{nonce}.tmp", std::process::id()))
+}
+
+/// Safe backup-and-swap replacement: never deletes `target_path` until `temp_path` is safely
+/// in place. If the swap fails, restores the original file from the backup.
 fn replace_file_atomically(temp_path: &Path, target_path: &Path) -> Result<(), RustyRarError> {
-    if target_path.exists() {
-        fs::remove_file(target_path)?;
+    if !target_path.exists() {
+        fs::rename(temp_path, target_path)?;
+        return Ok(());
     }
-    fs::rename(temp_path, target_path)?;
-    Ok(())
+    let backup_path = unique_temp_path(target_path, "ictc-bak");
+    fs::rename(target_path, &backup_path)?;
+    match fs::rename(temp_path, target_path) {
+        Ok(()) => {
+            let _ = fs::remove_file(&backup_path);
+            Ok(())
+        }
+        Err(err) => {
+            let _ = fs::rename(&backup_path, target_path);
+            let _ = fs::remove_file(temp_path);
+            Err(err.into())
+        }
+    }
 }
 
 /// Update or clear the archive comment of an existing `.zip` without recompressing any entries.
 pub fn set_zip_comment(archive_path: &Path, comment: &str) -> Result<(), RustyRarError> {
-    let parent = archive_path.parent().unwrap_or_else(|| Path::new("."));
-    let tmp_path = parent.join(format!(
-        ".{}.ictc-tmp",
-        archive_path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "archive.zip".to_owned())
-    ));
+    let tmp_path = unique_temp_path(archive_path, "ictc-comment");
 
-    {
+    let write_res: Result<(), RustyRarError> = (|| {
         let mut src = ZipArchive::new(BufReader::with_capacity(1024 * 1024, File::open(archive_path)?))?;
         let mut dst = ZipWriter::new(BufWriter::with_capacity(1024 * 1024, File::create(&tmp_path)?));
 
@@ -562,6 +582,12 @@ pub fn set_zip_comment(archive_path: &Path, comment: &str) -> Result<(), RustyRa
             dst.set_comment(trimmed);
         }
         dst.finish()?;
+        Ok(())
+    })();
+
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e);
     }
 
     replace_file_atomically(&tmp_path, archive_path)
@@ -582,19 +608,11 @@ pub fn add_to_zip(
         .map(|i| i.archive_path.trim_end_matches('/').to_owned())
         .collect();
 
-    let parent = archive_path.parent().unwrap_or_else(|| Path::new("."));
-    let tmp_path = parent.join(format!(
-        ".{}.ictc-add-tmp",
-        archive_path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "archive.zip".to_owned())
-    ));
+    let tmp_path = unique_temp_path(archive_path, "ictc-add");
 
-    let added_files: u64;
-    {
+    let write_res: Result<u64, RustyRarError> = (|| {
         let mut src = ZipArchive::new(BufReader::with_capacity(1024 * 1024, File::open(archive_path)?))?;
-        let existing_comment = String::from_utf8_lossy(src.comment()).into_owned();
+        let existing_comment = src.comment().to_vec();
         let mut dst = ZipWriter::new(BufWriter::with_capacity(1024 * 1024, File::create(&tmp_path)?));
 
         for i in 0..src.len() {
@@ -651,13 +669,21 @@ pub fn add_to_zip(
                 count += 1;
             }
         }
-        added_files = count;
 
-        if !existing_comment.trim().is_empty() {
-            dst.set_comment(existing_comment);
+        if !existing_comment.is_empty() {
+            dst.set_raw_comment(existing_comment.into_boxed_slice());
         }
         dst.finish()?;
-    }
+        Ok(count)
+    })();
+
+    let added_files = match write_res {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(e);
+        }
+    };
 
     replace_file_atomically(&tmp_path, archive_path)?;
     Ok(added_files)
@@ -670,21 +696,14 @@ pub fn delete_from_zip(archive_path: &Path, entry_paths: &[String]) -> Result<u6
         return Ok(0);
     }
 
-    let parent = archive_path.parent().unwrap_or_else(|| Path::new("."));
-    let tmp_path = parent.join(format!(
-        ".{}.ictc-del-tmp",
-        archive_path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "archive.zip".to_owned())
-    ));
+    let tmp_path = unique_temp_path(archive_path, "ictc-del");
 
-    let mut removed = 0u64;
-    {
+    let write_res: Result<u64, RustyRarError> = (|| {
         let mut src = ZipArchive::new(BufReader::with_capacity(1024 * 1024, File::open(archive_path)?))?;
-        let existing_comment = String::from_utf8_lossy(src.comment()).into_owned();
+        let existing_comment = src.comment().to_vec();
         let mut dst = ZipWriter::new(BufWriter::with_capacity(1024 * 1024, File::create(&tmp_path)?));
 
+        let mut removed = 0u64;
         for i in 0..src.len() {
             let should_delete = match src.name_for_index(i) {
                 Some(Ok(raw)) => normalize_archive_entry_path(raw.as_ref())
@@ -700,11 +719,20 @@ pub fn delete_from_zip(archive_path: &Path, entry_paths: &[String]) -> Result<u6
             }
         }
 
-        if !existing_comment.trim().is_empty() {
-            dst.set_comment(existing_comment);
+        if !existing_comment.is_empty() {
+            dst.set_raw_comment(existing_comment.into_boxed_slice());
         }
         dst.finish()?;
-    }
+        Ok(removed)
+    })();
+
+    let removed = match write_res {
+        Ok(r) => r,
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(e);
+        }
+    };
 
     replace_file_atomically(&tmp_path, archive_path)?;
     Ok(removed)

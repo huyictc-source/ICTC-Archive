@@ -226,11 +226,12 @@ pub fn create_archive(
     };
 
     // Safely delete original source files/folders only after the archive completed cleanly.
+    // Guard against deleting any source that IS or CONTAINS the newly created archive.
     if opts.delete_sources && opts.output_path.exists() {
         let out_canon = std::fs::canonicalize(&opts.output_path).ok();
         for src in &opts.inputs {
             if let (Some(oc), Ok(sc)) = (&out_canon, std::fs::canonicalize(src)) {
-                if oc == &sc {
+                if oc == &sc || oc.starts_with(&sc) {
                     continue;
                 }
             }
