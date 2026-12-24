@@ -199,7 +199,7 @@ export function App() {
     enabled: false,
     executable: null,
   });
-  const [appVersion, setAppVersion] = useState("1.3.1");
+  const [appVersion, setAppVersion] = useState("1.3.2");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);

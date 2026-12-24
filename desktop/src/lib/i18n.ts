@@ -288,6 +288,7 @@ const MESSAGES = {
     settingsPrivacyTitle: "100% Ngoại tuyến & Riêng tư",
     settingsPrivacyDesc: "ICTC Archive không quảng cáo, không tài khoản, không thu thập dữ liệu. Chỉ kết nối máy chủ cập nhật khi kiểm tra bản mới.",
     settingsSupportedFormats: "Định dạng hỗ trợ",
+    moreActions: "Tiện ích",
   },
   en: {
     appName: "ICTC Archive",
@@ -572,6 +573,7 @@ const MESSAGES = {
     settingsPrivacyTitle: "100% Offline & Private",
     settingsPrivacyDesc: "Zero ads, zero accounts, zero telemetry. Connects only when checking for updates.",
     settingsSupportedFormats: "Supported formats",
+    moreActions: "More",
   },
 } as const;
 

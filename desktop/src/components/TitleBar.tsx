@@ -4,13 +4,9 @@ import {
   ArrowRight,
   ArrowUp,
   Minus,
-  Monitor,
-  Moon,
   Search,
   Settings,
   Square,
-  Sun,
-  Contrast,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -47,21 +43,11 @@ export function TitleBar({
   searchQuery,
   onSearchChange,
   searchInputRef,
-  theme,
-  onCycleTheme,
   onOpenSettings,
   onOpenUpdateModal,
   updateAvailableVersion,
 }: TitleBarProps) {
-  const { lang, toggleLang, t } = useI18n();
-  const themeLabel =
-    theme === "system"
-      ? t("themeSystem")
-      : theme === "light"
-        ? t("themeLight")
-        : theme === "dark"
-          ? t("themeDark")
-          : t("themeGray");
+  const { t } = useI18n();
 
   return (
     <header
@@ -72,15 +58,12 @@ export function TitleBar({
       }}
       className="flex h-11 shrink-0 items-center justify-between gap-3 px-2 select-none"
     >
-      {/* Left: Brand + Explorer navigation */}
+      {/* Left: Clean Brand + Navigation */}
       <div className="flex items-center gap-1.5" data-tauri-drag-region>
         <div className="flex items-center gap-2 px-2" data-tauri-drag-region>
           <RustyRarMark size={18} />
           <span className="text-[13px] font-semibold tracking-tight text-foreground">
             {t("appName")}
-          </span>
-          <span className="hidden rounded-[var(--rr-r-4)] border border-[var(--rr-signal-line)] bg-[var(--rr-signal-wash)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--rr-signal)] md:inline-flex">
-            {t("proBadge")}
           </span>
         </div>
 
@@ -121,8 +104,8 @@ export function TitleBar({
         </div>
       </div>
 
-      {/* Center: Flat quiet search box */}
-      <div className="flex max-w-[460px] flex-1 items-center" data-tauri-drag-region>
+      {/* Center: Quiet flat search box */}
+      <div className="flex max-w-[440px] flex-1 items-center" data-tauri-drag-region>
         <div className="relative flex h-8 w-full items-center rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-wash)] transition-colors duration-[120ms] focus-within:border-[var(--rr-signal-line)] focus-within:bg-[var(--rr-surface)]">
           <Search
             className="pointer-events-none absolute left-2.5 size-3.5 shrink-0 text-[var(--rr-text-subtle)]"
@@ -154,38 +137,8 @@ export function TitleBar({
         </div>
       </div>
 
-      {/* Right: Language, Theme, Settings, Native-style Window Captions */}
+      {/* Right: Optional Update Badge, Settings, Window Captions */}
       <div className="flex items-center gap-0.5">
-        <SimpleTooltip content={t("switchLangTooltip")}>
-          <button
-            type="button"
-            onClick={toggleLang}
-            aria-label={t("switchLangTooltip")}
-            className="mr-0.5 inline-flex h-7 cursor-pointer items-center justify-center rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-wash)] px-2 font-mono text-[11px] font-semibold text-foreground transition-colors hover:bg-[var(--rr-wash-strong)]"
-          >
-            {lang.toUpperCase()}
-          </button>
-        </SimpleTooltip>
-
-        <SimpleTooltip content={themeLabel}>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onCycleTheme}
-            aria-label={themeLabel}
-          >
-            {theme === "system" ? (
-              <Monitor />
-            ) : theme === "light" ? (
-              <Sun />
-            ) : theme === "dark" ? (
-              <Moon />
-            ) : (
-              <Contrast />
-            )}
-          </Button>
-        </SimpleTooltip>
-
         {updateAvailableVersion ? (
           <SimpleTooltip content={t("updateAvailable", { version: updateAvailableVersion })}>
             <button

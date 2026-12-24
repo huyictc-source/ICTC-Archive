@@ -1,4 +1,5 @@
 import React from "react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   CheckCircle2,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   FolderOutput,
   Lock,
   MessageSquareText,
+  MoreHorizontal,
   PackagePlus,
   Sparkles,
   Trash2,
@@ -65,13 +67,11 @@ export function Toolbar({
 }: ToolbarProps) {
   const { t } = useI18n();
   const archiveSegments = archiveSubPath ? archiveSubPath.split("/").filter(Boolean) : [];
-  const diskSegments = diskPath
-    ? diskPath.split(/[\\/]+/).filter(Boolean)
-    : [];
+  const diskSegments = diskPath ? diskPath.split(/[\\/]+/).filter(Boolean) : [];
 
   return (
     <div className="flex flex-col border-b border-[var(--rr-line)]">
-      {/* Row 1: Breadcrumb Path Bar (Arke 44px pane row) */}
+      {/* Row 1: Breadcrumb Path Bar */}
       <div className="flex h-11 items-center justify-between gap-2 px-3">
         <nav
           aria-label="Current location"
@@ -85,7 +85,7 @@ export function Toolbar({
                 className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[var(--rr-r-4)] px-1.5 py-0.5 font-semibold text-foreground hover:bg-[var(--rr-wash-strong)]"
               >
                 <FolderArchive className="size-3.5 text-[var(--rr-signal)]" />
-                <span className="truncate max-w-[240px]">{basename(listing.archivePath)}</span>
+                <span className="max-w-[240px] truncate">{basename(listing.archivePath)}</span>
               </button>
               {archiveSegments.map((seg, idx) => {
                 const target = archiveSegments.slice(0, idx + 1).join("/");
@@ -109,10 +109,11 @@ export function Toolbar({
           ) : diskPath ? (
             <>
               {diskSegments.map((seg, idx) => {
-                const rebuilt =
-                  diskPath.includes("\\")
-                    ? (idx === 0 && seg.endsWith(":") ? `${seg}\\` : diskSegments.slice(0, idx + 1).join("\\"))
-                    : `/${diskSegments.slice(0, idx + 1).join("/")}`;
+                const rebuilt = diskPath.includes("\\")
+                  ? idx === 0 && seg.endsWith(":")
+                    ? `${seg}\\`
+                    : diskSegments.slice(0, idx + 1).join("\\")
+                  : `/${diskSegments.slice(0, idx + 1).join("/")}`;
                 const isLast = idx === diskSegments.length - 1;
                 return (
                   <React.Fragment key={`${rebuilt}-${idx}`}>
@@ -150,27 +151,11 @@ export function Toolbar({
         ) : null}
       </div>
 
-      {/* Row 2: Flat Contextual Action Bar */}
+      {/* Row 2: Minimal Flat Action Bar (essential actions only; secondary tools in More menu) */}
       <div className="flex h-11 items-center justify-between gap-2 border-t border-[var(--rr-line)] px-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          <Button variant="outline" size="sm" onClick={onOpenArchiveDialog}>
-            <FolderOpen data-icon="inline-start" />
-            {t("openArchive")}
-          </Button>
-          <Button
-            variant={listing ? "secondary" : "default"}
-            size="sm"
-            onClick={onOpenCreateDialog}
-          >
-            <PackagePlus data-icon="inline-start" />
-            {diskPath && selectedCount > 0
-              ? t("compressSelected", { count: selectedCount })
-              : t("createArchive")}
-          </Button>
-
+        <div className="flex items-center gap-1.5">
           {listing ? (
             <>
-              <div className="mx-1 h-4 w-px bg-[var(--rr-line)]" />
               <SimpleTooltip content={t("smartExtractTooltip")}>
                 <Button variant="default" size="sm" disabled={busy} onClick={onExtractSmart}>
                   <Sparkles data-icon="inline-start" />
@@ -183,50 +168,111 @@ export function Toolbar({
                 <FolderOutput data-icon="inline-start" />
                 {t("extractTo")}
               </Button>
-              <Button variant="ghost" size="sm" disabled={busy} onClick={onTestArchive}>
-                <CheckCircle2 data-icon="inline-start" />
-                {t("testArchive")}
+              <div className="mx-1 h-4 w-px bg-[var(--rr-line)]" />
+              <Button variant="ghost" size="sm" onClick={onOpenArchiveDialog}>
+                <FolderOpen data-icon="inline-start" />
+                {t("openArchive")}
               </Button>
-              {listing.format === "zip" ? (
-                <>
-                  <div className="mx-1 h-4 w-px bg-[var(--rr-line)]" />
-                  <Button variant="ghost" size="sm" disabled={busy} onClick={onAddToZip}>
-                    <FilePlus2 data-icon="inline-start" />
-                    {t("addToZipBtn")}
-                  </Button>
-                  {selectedCount > 0 ? (
-                    <Button variant="ghost" size="sm" disabled={busy} onClick={onDeleteFromZip}>
-                      <Trash2 data-icon="inline-start" />
-                      {t("deleteFromZipBtn", { count: selectedCount })}
-                    </Button>
-                  ) : null}
-                  <Button variant="ghost" size="sm" disabled={busy} onClick={onEditComment}>
-                    <MessageSquareText data-icon="inline-start" />
-                    {t("editCommentBtn")}
-                  </Button>
-                </>
-              ) : null}
+              <Button variant="ghost" size="sm" onClick={onOpenCreateDialog}>
+                <PackagePlus data-icon="inline-start" />
+                {t("createArchive")}
+              </Button>
             </>
-          ) : null}
+          ) : (
+            <>
+              <Button variant="default" size="sm" onClick={onOpenCreateDialog}>
+                <PackagePlus data-icon="inline-start" />
+                {diskPath && selectedCount > 0
+                  ? t("compressSelected", { count: selectedCount })
+                  : t("createArchive")}
+              </Button>
+              <Button variant="outline" size="sm" onClick={onOpenArchiveDialog}>
+                <FolderOpen data-icon="inline-start" />
+                {t("openArchive")}
+              </Button>
+            </>
+          )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button variant="outline" size="sm" onClick={onOpenProTools}>
-            <Wrench data-icon="inline-start" />
-            {t("proTools")}
-          </Button>
+        <div className="flex shrink-0 items-center gap-1">
           {listing ? (
             <SimpleTooltip content={t("previewTooltip")}>
               <Button
                 variant={previewOpen ? "secondary" : "ghost"}
-                size="sm"
+                size="icon"
                 onClick={onTogglePreview}
+                aria-label={t("preview")}
               >
-                <Eye data-icon="inline-start" />
-                {t("preview")}
+                <Eye />
               </Button>
             </SimpleTooltip>
           ) : null}
+
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button variant="outline" size="sm" disabled={busy}>
+                <MoreHorizontal data-icon="inline-start" />
+                {t("moreActions")}
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={6}
+                className="z-50 min-w-[200px] rounded-[var(--rr-r-8)] border border-[var(--rr-line-strong)] bg-[var(--rr-overlay)] p-1 text-[13px] text-foreground shadow-[var(--rr-elev-menu)]"
+              >
+                <DropdownMenu.Item
+                  onSelect={onOpenProTools}
+                  className="flex cursor-pointer items-center gap-2 rounded-[var(--rr-r-4)] px-2.5 py-1.5 outline-none hover:bg-[var(--rr-wash)] focus:bg-[var(--rr-wash)]"
+                >
+                  <Wrench className="size-3.5 text-[var(--rr-signal)]" />
+                  <span>{t("proTools")}</span>
+                </DropdownMenu.Item>
+
+                {listing ? (
+                  <>
+                    <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+                    <DropdownMenu.Item
+                      onSelect={onTestArchive}
+                      className="flex cursor-pointer items-center gap-2 rounded-[var(--rr-r-4)] px-2.5 py-1.5 outline-none hover:bg-[var(--rr-wash)] focus:bg-[var(--rr-wash)]"
+                    >
+                      <CheckCircle2 className="size-3.5 text-[var(--rr-text-muted)]" />
+                      <span>{t("testArchive")}</span>
+                    </DropdownMenu.Item>
+                  </>
+                ) : null}
+
+                {listing?.format === "zip" ? (
+                  <>
+                    <DropdownMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+                    <DropdownMenu.Item
+                      onSelect={onAddToZip}
+                      className="flex cursor-pointer items-center gap-2 rounded-[var(--rr-r-4)] px-2.5 py-1.5 outline-none hover:bg-[var(--rr-wash)] focus:bg-[var(--rr-wash)]"
+                    >
+                      <FilePlus2 className="size-3.5 text-[var(--rr-text-muted)]" />
+                      <span>{t("addToZipBtn")}</span>
+                    </DropdownMenu.Item>
+                    {selectedCount > 0 ? (
+                      <DropdownMenu.Item
+                        onSelect={onDeleteFromZip}
+                        className="flex cursor-pointer items-center gap-2 rounded-[var(--rr-r-4)] px-2.5 py-1.5 text-[var(--rr-danger)] outline-none hover:bg-[var(--rr-danger-surface)] focus:bg-[var(--rr-danger-surface)]"
+                      >
+                        <Trash2 className="size-3.5" />
+                        <span>{t("deleteFromZipBtn", { count: selectedCount })}</span>
+                      </DropdownMenu.Item>
+                    ) : null}
+                    <DropdownMenu.Item
+                      onSelect={onEditComment}
+                      className="flex cursor-pointer items-center gap-2 rounded-[var(--rr-r-4)] px-2.5 py-1.5 outline-none hover:bg-[var(--rr-wash)] focus:bg-[var(--rr-wash)]"
+                    >
+                      <MessageSquareText className="size-3.5 text-[var(--rr-text-muted)]" />
+                      <span>{t("editCommentBtn")}</span>
+                    </DropdownMenu.Item>
+                  </>
+                ) : null}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         </div>
       </div>
     </div>
