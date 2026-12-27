@@ -138,7 +138,15 @@ export function App() {
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   // Job / Operation Center state
-  const [activeJobId, setActiveJobId] = useState<number | null>(null);
+  const [activeJobId, setActiveJobIdRaw] = useState<number | null>(null);
+  // Fast jobs (small archives) can finish and emit `job-done` BEFORE the frontend receives
+  // the job id from `startExtract`. Remember finished ids so a late setActiveJobId(jobId)
+  // never resurrects a completed job and leaves the progress dialog frozen at 0%.
+  const finishedJobsRef = useRef<Set<number>>(new Set());
+  const setActiveJobId = useCallback((id: number | null) => {
+    if (id !== null && finishedJobsRef.current.has(id)) return;
+    setActiveJobIdRaw(id);
+  }, []);
   const [activeJobMeta, setActiveJobMeta] = useState<ActiveJobMeta | null>(null);
   const [lastJobMeta, setLastJobMeta] = useState<ActiveJobMeta | null>(null);
   const [standaloneMode, setStandaloneMode] = useState(false);
@@ -201,7 +209,7 @@ export function App() {
     enabled: false,
     executable: null,
   });
-  const [appVersion, setAppVersion] = useState("1.4.0");
+  const [appVersion, setAppVersion] = useState("1.4.1");
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -329,6 +337,7 @@ export function App() {
       }
       unlistenUpdateProgress = upUnlisten;
       const pUnlisten = await onJobProgress((payload) => {
+        if (finishedJobsRef.current.has(payload.jobId)) return;
         setJobProgress(payload.progress);
       });
       if (disposed) {
@@ -338,7 +347,8 @@ export function App() {
       unlistenProgress = pUnlisten;
 
       const fUnlisten = await onJobFinished((payload) => {
-        setActiveJobId(null);
+        finishedJobsRef.current.add(payload.jobId);
+        setActiveJobIdRaw(null);
         setActiveJobMeta((prev) => {
           if (prev) setLastJobMeta(prev);
           return null;
