@@ -61,7 +61,7 @@ fn is_newer(latest: &str, current: &str) -> bool {
 /// Extract the expected lowercase SHA-256 hex digest for `filename` from a `SHA256SUMS.txt` file.
 pub fn parse_sha256_for_file(sums_text: &str, filename: &str) -> Option<String> {
     let target = filename.to_ascii_lowercase();
-    for line in sums_text.lines() {
+    for line in sums_text.trim_start_matches('\u{feff}').lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
@@ -85,7 +85,8 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; \
          $ProgressPreference='SilentlyContinue'; \
          $r=Invoke-WebRequest -Uri $env:ICTC_UPD_API -Headers @{'User-Agent'='ICTC-Archive';'Accept'='application/vnd.github+json'} -UseBasicParsing -TimeoutSec 12; \
-         [Console]::Out.Write($r.Content)";
+         $txt = if ($r.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }; \
+         [Console]::Out.Write($txt)";
 
     let out = Command::new("powershell.exe")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script])
@@ -181,7 +182,8 @@ fn fetch_expected_sha256(installer_url: &str, safe_name: &str) -> Result<String,
          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; \
          $ProgressPreference='SilentlyContinue'; \
          $r=Invoke-WebRequest -Uri $env:ICTC_UPD_SUMS -Headers @{'User-Agent'='ICTC-Archive'} -UseBasicParsing -TimeoutSec 15; \
-         [Console]::Out.Write($r.Content)";
+         $txt = if ($r.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }; \
+         [Console]::Out.Write($txt)";
     let out = Command::new("powershell.exe")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script])
         .env("ICTC_UPD_SUMS", &sums_url)
