@@ -1,5 +1,5 @@
 ﻿import React, { useEffect, useState } from "react";
-import { AlertCircle, FolderPlus, Lock, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, Check, Copy, Eye, EyeOff, FolderPlus, Lock, Plus, Trash2, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -82,8 +82,37 @@ export function CreateArchiveDialog({
   const [password, setPassword] = useState("");
   const [comment, setComment] = useState("");
   const [deleteSources, setDeleteSources] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [pwCopied, setPwCopied] = useState(false);
   const [threads, setThreads] = useState<string>("0");
   const [err, setErr] = useState<string | null>(null);
+
+  const generateStrongPassword = () => {
+    const charset = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*-_";
+    const bytes = new Uint8Array(18);
+    crypto.getRandomValues(bytes);
+    let out = "";
+    for (let i = 0; i < bytes.length; i += 1) {
+      out += charset[bytes[i] % charset.length];
+    }
+    setPassword(out);
+    setShowPassword(true);
+    setPwCopied(false);
+  };
+
+  const passwordStrength = (() => {
+    if (!password) return 0;
+    let score = 0;
+    if (password.length >= 8) score += 1;
+    if (password.length >= 12) score += 1;
+    if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
+    if (/\d/.test(password)) score += 1;
+    if (/[^A-Za-z0-9]/.test(password)) score += 1;
+    if (score <= 1) return 1;
+    if (score === 2) return 2;
+    if (score <= 4) return 3;
+    return 4;
+  })();
 
   useEffect(() => {
     if (!open) return;
@@ -361,15 +390,88 @@ export function CreateArchiveDialog({
 
             {encrypt && supportsAes ? (
               <Field>
-                <FieldLabel htmlFor="create-password">{t("encryptionPassword")}</FieldLabel>
-                <Input
-                  id="create-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t("enterStrongPassword")}
-                  autoFocus
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <FieldLabel htmlFor="create-password">{t("encryptionPassword")}</FieldLabel>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={generateStrongPassword}
+                    >
+                      <Wand2 className="size-3" />
+                      {t("pwGenerate")}
+                    </Button>
+                    {password ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(password);
+                          setPwCopied(true);
+                          setTimeout(() => setPwCopied(false), 1500);
+                        }}
+                      >
+                        {pwCopied ? <Check className="size-3 text-[var(--rr-synced)]" /> : <Copy className="size-3" />}
+                        {pwCopied ? t("pwCopied") : t("pwCopy")}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="flex gap-1.5">
+                  <Input
+                    id="create-password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t("enterStrongPassword")}
+                    autoFocus
+                    className="font-mono"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </Button>
+                </div>
+                {password ? (
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <div className="grid flex-1 grid-cols-4 gap-1">
+                      {[1, 2, 3, 4].map((lvl) => (
+                        <div
+                          key={lvl}
+                          className={`h-1 rounded-full transition-colors ${
+                            passwordStrength >= lvl
+                              ? passwordStrength === 1
+                                ? "bg-[var(--rr-danger)]"
+                                : passwordStrength === 2
+                                  ? "bg-[var(--rr-warn)]"
+                                  : passwordStrength === 3
+                                    ? "bg-[var(--rr-signal)]"
+                                    : "bg-[var(--rr-synced)]"
+                              : "bg-[var(--rr-line)]"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-[11px] font-medium text-[var(--rr-text-muted)]">
+                      {passwordStrength === 1
+                        ? t("pwStrengthWeak")
+                        : passwordStrength === 2
+                          ? t("pwStrengthFair")
+                          : passwordStrength === 3
+                            ? t("pwStrengthGood")
+                            : t("pwStrengthStrong")}
+                    </span>
+                  </div>
+                ) : null}
               </Field>
             ) : null}
 

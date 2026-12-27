@@ -28,8 +28,8 @@
 
 | Gói phát hành | Liên kết tải trực tiếp (Bản mới nhất) |
 | --- | --- |
-| **Bộ cài đặt Windows (Khuyên dùng)** | [ICTC-Archive-v1.4.1-windows-x64-setup.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.4.1-windows-x64-setup.exe) |
-| **Bản Portable (Không cần cài đặt)** | [ICTC-Archive-v1.4.1-windows-x64.zip](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.4.1-windows-x64.zip) |
+| **Bộ cài đặt Windows (Khuyên dùng)** | [ICTC-Archive-v1.5.0-windows-x64-setup.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.5.0-windows-x64-setup.exe) |
+| **Bản Portable (Không cần cài đặt)** | [ICTC-Archive-v1.5.0-windows-x64.zip](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ICTC-Archive-v1.5.0-windows-x64.zip) |
 | **Ứng dụng Desktop (`.exe`)** | [ictc-archive.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ictc-archive.exe) |
 | **Công cụ dòng lệnh CLI (`.exe`)** | [ictc-archive-cli.exe](https://github.com/huyictc-source/ICTC-Archive/releases/latest/download/ictc-archive-cli.exe) |
 
@@ -55,6 +55,7 @@
 - **Giao diện phẳng hiện đại (Flat Design):** Thiết kế theo chuẩn hệ thống màu **ICTC Cobalt Blue (`#2563EB`)**, 3 chế độ hiển thị (**Sáng**, **Tối**, **Xám dịu**), dải thống kê KPI trực quan hiển thị dung lượng gốc, dung lượng sau nén và tỉ lệ tiết kiệm (%).
 - **Song ngữ Tiếng Việt / English:** Mặc định Tiếng Việt dễ dùng, chuyển nhanh giữa `VI` và `EN` ngay trên thanh tiêu đề hoặc trong Cài đặt.
 - **Giải nén thông minh (Smart Extract):** Tự động phân tích cấu trúc tệp nén — giải nén trực tiếp nếu có duy nhất 1 thư mục gốc (tránh lồng thư mục đôi `abc/abc/`), hoặc tự tạo thư mục con nếu bên trong gồm nhiều tệp rời.
+- **Công cụ Pro tích hợp (v1.5.0):** So sánh 2 tệp nén (Archive Diff theo dung lượng & CRC32), Phân tích dung lượng & phát hiện tệp trùng lặp gây lãng phí, Quét an toàn trước khi giải nén (cảnh báo Zip-Bomb, giả mạo đuôi kép, tệp thực thi), Bộ tạo mật khẩu mạnh + đo độ mạnh trực tiếp khi nén, Chuyển đổi định dạng, Chia/Ghép volume, Giải nén hàng loạt, Tìm kiếm đa luồng trong tệp nén, Tính mã băm CRC32/MD5/SHA-1/SHA-256 và Benchmark CPU.
 - **Hiệu năng nén & giải nén vượt trội:**
   - Nâng cấp 5 mức nén: `Store`, `Fast`, `Normal`, `Maximum`, và **`Ultra`**.
   - Áp dụng đúng preset **LZMA2** cho `.7z` theo từng mức nén.

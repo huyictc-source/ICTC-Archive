@@ -1,16 +1,20 @@
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
+  BarChart3,
   Check,
   CheckCircle2,
   Copy,
   FolderArchive,
   Gauge,
+  GitCompareArrows,
   Hash,
   Layers,
   RefreshCw,
   Scissors,
   Search,
+  ShieldAlert,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +37,8 @@ import { Alert, Field, FieldGroup, FieldLabel, Input, Switch } from "@/component
 import { basename, dirname, formatBytes } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import {
+  analyzeArchive,
+  compareArchives,
   computeFileHashes,
   findInArchives,
   joinVolumes,
@@ -46,10 +52,13 @@ import {
   splitFile,
 } from "@/lib/tauri";
 import type {
+  ArchiveAnalysisReport,
+  ArchiveCompareReport,
   ArchiveFormat,
   ArchiveSearchReport,
   BatchExtractSummary,
   BenchmarkReport,
+  CompareEntryStatus,
   CompressionLevel,
   ConvertOptions,
   ExtractTarget,
@@ -59,7 +68,15 @@ import type {
   ZipMethod,
 } from "@/types/archive";
 
-export type ProToolTab = "convert" | "split" | "batch" | "find" | "hash" | "benchmark";
+export type ProToolTab =
+  | "convert"
+  | "split"
+  | "batch"
+  | "find"
+  | "compare"
+  | "analyze"
+  | "hash"
+  | "benchmark";
 
 interface ProToolsDialogProps {
   open: boolean;
@@ -156,6 +173,21 @@ export function ProToolsDialog({
   const [findCopied, setFindCopied] = useState(false);
   const [findErr, setFindErr] = useState<string | null>(null);
 
+  // Compare Archives state (v1.5.0)
+  const [cmpLeft, setCmpLeft] = useState("");
+  const [cmpRight, setCmpRight] = useState("");
+  const [cmpBusy, setCmpBusy] = useState(false);
+  const [cmpReport, setCmpReport] = useState<ArchiveCompareReport | null>(null);
+  const [cmpFilter, setCmpFilter] = useState<"all" | CompareEntryStatus>("all");
+  const [cmpSearch, setCmpSearch] = useState("");
+  const [cmpErr, setCmpErr] = useState<string | null>(null);
+
+  // Analyze & Security Audit state (v1.5.0)
+  const [anaPath, setAnaPath] = useState("");
+  const [anaBusy, setAnaBusy] = useState(false);
+  const [anaReport, setAnaReport] = useState<ArchiveAnalysisReport | null>(null);
+  const [anaErr, setAnaErr] = useState<string | null>(null);
+
   useEffect(() => {
     if (!open) return;
     setTab(initialTab);
@@ -173,6 +205,8 @@ export function ProToolsDialog({
       setSplitSrc(activeArchivePath);
       setSplitOutDir(dirname(activeArchivePath));
       setHashPath(activeArchivePath);
+      setCmpLeft((prev) => prev || activeArchivePath);
+      setAnaPath(activeArchivePath);
     }
   }, [open, initialTab, activeArchivePath]);
 
@@ -181,6 +215,8 @@ export function ProToolsDialog({
     { id: "split", label: t("tabSplitJoin"), icon: <Scissors className="size-3.5" /> },
     { id: "batch", label: t("tabBatch"), icon: <Layers className="size-3.5" /> },
     { id: "find", label: t("tabFind"), icon: <Search className="size-3.5" /> },
+    { id: "compare", label: t("tabCompare"), icon: <GitCompareArrows className="size-3.5" /> },
+    { id: "analyze", label: t("tabAnalyze"), icon: <BarChart3 className="size-3.5" /> },
     { id: "hash", label: t("tabHash"), icon: <Hash className="size-3.5" /> },
     { id: "benchmark", label: t("tabBenchmark"), icon: <Gauge className="size-3.5" /> },
   ];
@@ -306,6 +342,36 @@ export function ProToolsDialog({
       setFindErr(String((e as { message?: string })?.message ?? e));
     } finally {
       setFindBusy(false);
+    }
+  };
+
+  const handleCompareRun = async () => {
+    if (!cmpLeft.trim() || !cmpRight.trim()) return;
+    setCmpErr(null);
+    setCmpBusy(true);
+    try {
+      const res = await compareArchives(cmpLeft.trim(), cmpRight.trim());
+      setCmpReport(res);
+      setCmpFilter("all");
+    } catch (e) {
+      setCmpErr(String((e as { message?: string })?.message ?? e));
+    } finally {
+      setCmpBusy(false);
+    }
+  };
+
+  const handleAnalyzeRun = async (overridePath?: string) => {
+    const target = (overridePath ?? anaPath).trim();
+    if (!target) return;
+    setAnaErr(null);
+    setAnaBusy(true);
+    try {
+      const res = await analyzeArchive(target);
+      setAnaReport(res);
+    } catch (e) {
+      setAnaErr(String((e as { message?: string })?.message ?? e));
+    } finally {
+      setAnaBusy(false);
     }
   };
 
@@ -1034,6 +1100,344 @@ export function ProToolsDialog({
               <Alert variant="destructive">
                 <AlertCircle className="size-4 shrink-0" />
                 <span>{hashErr}</span>
+              </Alert>
+            ) : null}
+          </FieldGroup>
+        ) : null}
+
+        {/* Tab: Compare 2 Archives (v1.5.0) */}
+        {tab === "compare" ? (
+          <FieldGroup className="mt-4">
+            <p className="text-[12px] text-[var(--rr-text-muted)]">{t("compareDesc")}</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field>
+                <FieldLabel>{t("compareLeftLabel")}</FieldLabel>
+                <div className="flex gap-1.5">
+                  <Input
+                    value={cmpLeft}
+                    onChange={(e) => setCmpLeft(e.target.value)}
+                    placeholder="archive-v1.zip"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={async () => {
+                      const p = await pickArchiveToOpen();
+                      if (p) setCmpLeft(p);
+                    }}
+                  >
+                    {t("browse")}
+                  </Button>
+                </div>
+              </Field>
+              <Field>
+                <FieldLabel>{t("compareRightLabel")}</FieldLabel>
+                <div className="flex gap-1.5">
+                  <Input
+                    value={cmpRight}
+                    onChange={(e) => setCmpRight(e.target.value)}
+                    placeholder="archive-v2.zip"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={async () => {
+                      const p = await pickArchiveToOpen();
+                      if (p) setCmpRight(p);
+                    }}
+                  >
+                    {t("browse")}
+                  </Button>
+                </div>
+              </Field>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <Button
+                type="button"
+                disabled={cmpBusy || !cmpLeft.trim() || !cmpRight.trim()}
+                onClick={() => void handleCompareRun()}
+              >
+                <GitCompareArrows data-icon="inline-start" />
+                {cmpBusy ? t("compareRunning") : t("compareRun")}
+              </Button>
+              {cmpReport ? (
+                <span className="font-mono text-[11px] tabular-nums text-[var(--rr-text-muted)]">
+                  Δ {cmpReport.sizeDeltaBytes >= 0 ? "+" : "-"}
+                  {formatBytes(Math.abs(cmpReport.sizeDeltaBytes))} · {cmpReport.elapsedMs} ms
+                </span>
+              ) : null}
+            </div>
+
+            {cmpReport ? (
+              <div className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1">
+                    {(
+                      [
+                        ["all", `${t("compareAll")} (${cmpReport.entries.length})`],
+                        ["added", `+ ${t("compareAdded")} (${cmpReport.addedCount})`],
+                        ["removed", `- ${t("compareRemoved")} (${cmpReport.removedCount})`],
+                        ["modified", `~ ${t("compareModified")} (${cmpReport.modifiedCount})`],
+                        ["identical", `= ${t("compareIdentical")} (${cmpReport.identicalCount})`],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setCmpFilter(key)}
+                        className={`cursor-pointer rounded-[var(--rr-r-4)] border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                          cmpFilter === key
+                            ? "border-[var(--rr-signal)] bg-[var(--rr-signal-wash)] text-[var(--rr-signal)]"
+                            : "border-[var(--rr-line)] bg-[var(--rr-paper)] text-[var(--rr-text-muted)] hover:text-foreground"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <Input
+                    value={cmpSearch}
+                    onChange={(e) => setCmpSearch(e.target.value)}
+                    placeholder={t("compareFilterPlaceholder")}
+                    className="h-7 w-44 text-[12px]"
+                  />
+                </div>
+
+                <div className="max-h-60 overflow-y-auto rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-paper)]">
+                  {(() => {
+                    const q = cmpSearch.trim().toLowerCase();
+                    const visible = cmpReport.entries.filter((e) => {
+                      if (cmpFilter !== "all" && e.status !== cmpFilter) return false;
+                      if (q && !e.path.toLowerCase().includes(q)) return false;
+                      return true;
+                    });
+                    if (visible.length === 0) {
+                      return (
+                        <p className="px-3 py-4 text-center text-[12px] text-[var(--rr-text-subtle)]">
+                          {t("compareNoDiff")}
+                        </p>
+                      );
+                    }
+                    return (
+                      <div className="divide-y divide-[var(--rr-line)] text-[12px]">
+                        {visible.slice(0, 300).map((e) => (
+                          <div key={e.path} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                className={`inline-block w-14 shrink-0 rounded px-1.5 py-0.5 text-center text-[10px] font-semibold uppercase ${
+                                  e.status === "added"
+                                    ? "bg-emerald-500/15 text-[var(--rr-synced)]"
+                                    : e.status === "removed"
+                                      ? "bg-red-500/15 text-[var(--rr-danger)]"
+                                      : e.status === "modified"
+                                        ? "bg-amber-500/15 text-[var(--rr-warn)]"
+                                        : "bg-[var(--rr-wash)] text-[var(--rr-text-subtle)]"
+                                }`}
+                              >
+                                {e.status === "added"
+                                  ? "+"
+                                  : e.status === "removed"
+                                    ? "-"
+                                    : e.status === "modified"
+                                      ? "~"
+                                      : "="}
+                              </span>
+                              <span className="truncate font-mono text-foreground" title={e.path}>
+                                {e.path}
+                              </span>
+                            </div>
+                            <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--rr-text-muted)]">
+                              {e.status === "modified"
+                                ? `${formatBytes(e.leftSize ?? 0)} → ${formatBytes(e.rightSize ?? 0)}`
+                                : formatBytes(e.rightSize ?? e.leftSize ?? 0)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            ) : null}
+
+            {cmpErr ? (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{cmpErr}</span>
+              </Alert>
+            ) : null}
+          </FieldGroup>
+        ) : null}
+
+        {/* Tab: Analyze Space, Duplicates & Security Audit (v1.5.0) */}
+        {tab === "analyze" ? (
+          <FieldGroup className="mt-4">
+            <p className="text-[12px] text-[var(--rr-text-muted)]">{t("analyzeDesc")}</p>
+            <Field>
+              <FieldLabel>{t("analyzeTargetLabel")}</FieldLabel>
+              <div className="flex gap-2">
+                <Input
+                  value={anaPath}
+                  onChange={(e) => setAnaPath(e.target.value)}
+                  placeholder="archive.zip"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={async () => {
+                    const p = await pickArchiveToOpen();
+                    if (p) {
+                      setAnaPath(p);
+                      void handleAnalyzeRun(p);
+                    }
+                  }}
+                >
+                  {t("browse")}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={anaBusy || !anaPath.trim()}
+                  onClick={() => void handleAnalyzeRun()}
+                >
+                  <BarChart3 data-icon="inline-start" />
+                  {anaBusy ? t("analyzeRunning") : t("analyzeRun")}
+                </Button>
+              </div>
+            </Field>
+
+            {anaReport ? (
+              <div className="flex max-h-[340px] flex-col gap-3 overflow-y-auto pr-1">
+                {/* Safety banner */}
+                <div
+                  className={`flex items-center gap-2.5 rounded-[var(--rr-r-8)] border px-3 py-2 text-[12px] font-medium ${
+                    anaReport.safetyLevel === "safe"
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-[var(--rr-synced)]"
+                      : anaReport.safetyLevel === "caution"
+                        ? "border-amber-500/30 bg-amber-500/10 text-[var(--rr-warn)]"
+                        : "border-red-500/30 bg-[var(--rr-danger-surface)] text-[var(--rr-danger)]"
+                  }`}
+                >
+                  {anaReport.safetyLevel === "safe" ? (
+                    <ShieldCheck className="size-4 shrink-0" />
+                  ) : (
+                    <ShieldAlert className="size-4 shrink-0" />
+                  )}
+                  <span>
+                    {anaReport.safetyLevel === "safe"
+                      ? t("analyzeSafetySafe")
+                      : anaReport.safetyLevel === "caution"
+                        ? t("analyzeSafetyCaution")
+                        : t("analyzeSafetyWarning")}
+                  </span>
+                </div>
+
+                {/* Security findings */}
+                {anaReport.securityFindings.length > 0 ? (
+                  <div className="rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-paper)] p-2.5">
+                    <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--rr-text-muted)]">
+                      {t("analyzeSecurityTitle")} ({anaReport.securityFindings.length})
+                    </div>
+                    <div className="flex max-h-28 flex-col gap-1 overflow-y-auto text-[12px]">
+                      {anaReport.securityFindings.map((f, idx) => (
+                        <div key={`${f.entryPath}-${idx}`} className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono text-foreground" title={f.entryPath}>
+                            {f.entryPath}
+                          </span>
+                          <span
+                            className={`shrink-0 text-[11px] ${
+                              f.severity === "high" ? "font-semibold text-[var(--rr-danger)]" : "text-[var(--rr-warn)]"
+                            }`}
+                          >
+                            {f.detail}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {/* Duplicates */}
+                <div className="rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-paper)] p-2.5">
+                  <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--rr-text-muted)]">
+                    {t("analyzeDuplicatesTitle", { wasted: formatBytes(anaReport.totalWastedBytes) })}
+                  </div>
+                  {anaReport.duplicates.length === 0 ? (
+                    <p className="text-[12px] text-[var(--rr-text-subtle)]">{t("analyzeNoDuplicates")}</p>
+                  ) : (
+                    <div className="flex max-h-28 flex-col gap-1.5 overflow-y-auto text-[12px]">
+                      {anaReport.duplicates.map((g, idx) => (
+                        <div key={`${g.crc32}-${idx}`} className="rounded bg-[var(--rr-wash)] px-2 py-1">
+                          <div className="flex items-center justify-between font-mono text-[11px]">
+                            <span className="font-semibold text-foreground">
+                              {g.paths.length}× ({formatBytes(g.size)})
+                            </span>
+                            <span className="text-[var(--rr-warn)]">
+                              -{formatBytes(g.wastedBytes)}
+                            </span>
+                          </div>
+                          <div className="truncate font-mono text-[11px] text-[var(--rr-text-muted)]">
+                            {g.paths.join(" · ")}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Extensions & Largest side-by-side */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-paper)] p-2.5">
+                    <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--rr-text-muted)]">
+                      {t("analyzeExtensionsTitle")}
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-[12px]">
+                      {anaReport.extensions.slice(0, 6).map((ex) => (
+                        <div key={ex.extension} className="flex flex-col gap-0.5">
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono font-medium text-foreground">
+                              .{ex.extension} ({ex.fileCount})
+                            </span>
+                            <span className="font-mono text-[11px] tabular-nums text-[var(--rr-text-muted)]">
+                              {formatBytes(ex.totalBytes)} ({ex.sharePercent.toFixed(0)}%)
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--rr-wash)]">
+                            <div
+                              className="h-full rounded-full bg-[var(--rr-signal)]"
+                              style={{ width: `${Math.max(2, Math.min(100, ex.sharePercent))}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-paper)] p-2.5">
+                    <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--rr-text-muted)]">
+                      {t("analyzeLargestTitle")}
+                    </div>
+                    <div className="flex flex-col gap-1.5 text-[12px]">
+                      {anaReport.largestFiles.slice(0, 6).map((lf) => (
+                        <div key={lf.path} className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono text-foreground" title={lf.path}>
+                            {lf.name}
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] tabular-nums text-[var(--rr-text-muted)]">
+                            {formatBytes(lf.size)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {anaErr ? (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{anaErr}</span>
               </Alert>
             ) : null}
           </FieldGroup>

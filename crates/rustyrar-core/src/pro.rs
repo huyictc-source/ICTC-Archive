@@ -681,3 +681,514 @@ pub fn run_benchmark(threads: usize) -> Result<BenchmarkReport, RustyRarError> {
         total_elapsed_ms: started.elapsed().as_millis() as u64,
     })
 }
+
+/// Diff status for a single entry when comparing two archives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CompareEntryStatus {
+    Added,
+    Removed,
+    Modified,
+    Identical,
+}
+
+/// Single entry difference between left (A) and right (B) archives.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveCompareEntry {
+    pub path: String,
+    pub status: CompareEntryStatus,
+    pub left_size: Option<u64>,
+    pub right_size: Option<u64>,
+    pub size_delta: i64,
+    pub left_crc32: Option<u32>,
+    pub right_crc32: Option<u32>,
+}
+
+/// Full side-by-side comparison report between two archives.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveCompareReport {
+    pub left_path: PathBuf,
+    pub right_path: PathBuf,
+    pub left_total_files: usize,
+    pub right_total_files: usize,
+    pub added_count: usize,
+    pub removed_count: usize,
+    pub modified_count: usize,
+    pub identical_count: usize,
+    pub left_total_bytes: u64,
+    pub right_total_bytes: u64,
+    pub size_delta_bytes: i64,
+    pub entries: Vec<ArchiveCompareEntry>,
+    pub elapsed_ms: u64,
+}
+
+/// Compare two archives (A vs B) by normalized entry path, size, and CRC32.
+pub fn compare_archives(
+    left_path: &Path,
+    right_path: &Path,
+    left_password: Option<&str>,
+    right_password: Option<&str>,
+) -> Result<ArchiveCompareReport, RustyRarError> {
+    use std::collections::BTreeMap;
+
+    let started = Instant::now();
+    let left = list_archive(left_path, left_password)?;
+    let right = list_archive(right_path, right_password)?;
+
+    let mut left_map: BTreeMap<String, (u64, Option<u32>)> = BTreeMap::new();
+    let mut left_total_bytes = 0u64;
+    for e in &left.entries {
+        if !e.is_dir {
+            left_total_bytes = left_total_bytes.saturating_add(e.size);
+            left_map.insert(e.path.clone(), (e.size, e.crc32));
+        }
+    }
+
+    let mut right_map: BTreeMap<String, (u64, Option<u32>)> = BTreeMap::new();
+    let mut right_total_bytes = 0u64;
+    for e in &right.entries {
+        if !e.is_dir {
+            right_total_bytes = right_total_bytes.saturating_add(e.size);
+            right_map.insert(e.path.clone(), (e.size, e.crc32));
+        }
+    }
+
+    let mut all_paths: Vec<String> = left_map
+        .keys()
+        .chain(right_map.keys())
+        .cloned()
+        .collect();
+    all_paths.sort();
+    all_paths.dedup();
+
+    let mut entries = Vec::with_capacity(all_paths.len());
+    let mut added_count = 0usize;
+    let mut removed_count = 0usize;
+    let mut modified_count = 0usize;
+    let mut identical_count = 0usize;
+
+    for p in all_paths {
+        match (left_map.get(&p), right_map.get(&p)) {
+            (Some(&(ls, lc)), Some(&(rs, rc))) => {
+                let same_crc = match (lc, rc) {
+                    (Some(a), Some(b)) => a == b,
+                    _ => true,
+                };
+                let status = if ls == rs && same_crc {
+                    identical_count += 1;
+                    CompareEntryStatus::Identical
+                } else {
+                    modified_count += 1;
+                    CompareEntryStatus::Modified
+                };
+                entries.push(ArchiveCompareEntry {
+                    path: p,
+                    status,
+                    left_size: Some(ls),
+                    right_size: Some(rs),
+                    size_delta: (rs as i64).saturating_sub(ls as i64),
+                    left_crc32: lc,
+                    right_crc32: rc,
+                });
+            }
+            (Some(&(ls, lc)), None) => {
+                removed_count += 1;
+                entries.push(ArchiveCompareEntry {
+                    path: p,
+                    status: CompareEntryStatus::Removed,
+                    left_size: Some(ls),
+                    right_size: None,
+                    size_delta: -(ls as i64),
+                    left_crc32: lc,
+                    right_crc32: None,
+                });
+            }
+            (None, Some(&(rs, rc))) => {
+                added_count += 1;
+                entries.push(ArchiveCompareEntry {
+                    path: p,
+                    status: CompareEntryStatus::Added,
+                    left_size: None,
+                    right_size: Some(rs),
+                    size_delta: rs as i64,
+                    left_crc32: None,
+                    right_crc32: rc,
+                });
+            }
+            (None, None) => {}
+        }
+    }
+
+    Ok(ArchiveCompareReport {
+        left_path: left_path.to_path_buf(),
+        right_path: right_path.to_path_buf(),
+        left_total_files: left_map.len(),
+        right_total_files: right_map.len(),
+        added_count,
+        removed_count,
+        modified_count,
+        identical_count,
+        left_total_bytes,
+        right_total_bytes,
+        size_delta_bytes: (right_total_bytes as i64).saturating_sub(left_total_bytes as i64),
+        entries,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+    })
+}
+
+/// Extension size/count aggregation row for archive analytics.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtensionBreakdown {
+    pub extension: String,
+    pub file_count: usize,
+    pub total_bytes: u64,
+    pub compressed_bytes: u64,
+    pub share_percent: f64,
+}
+
+/// Single entry in the largest-files breakdown.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LargestFileItem {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub compressed_size: Option<u64>,
+    pub share_percent: f64,
+}
+
+/// Group of duplicate files inside an archive sharing identical size and CRC32.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateGroup {
+    pub size: u64,
+    pub crc32: u32,
+    pub paths: Vec<String>,
+    pub wasted_bytes: u64,
+}
+
+/// Security / health finding detected before extraction.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityFinding {
+    pub severity: String,
+    pub kind: String,
+    pub entry_path: String,
+    pub detail: String,
+}
+
+/// Comprehensive space, duplicate, and pre-extract security audit report.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArchiveAnalysisReport {
+    pub archive_path: PathBuf,
+    pub format_label: String,
+    pub total_files: usize,
+    pub total_folders: usize,
+    pub total_uncompressed: u64,
+    pub total_compressed: u64,
+    pub overall_ratio_percent: f64,
+    pub safety_level: String,
+    pub extensions: Vec<ExtensionBreakdown>,
+    pub largest_files: Vec<LargestFileItem>,
+    pub duplicates: Vec<DuplicateGroup>,
+    pub total_wasted_bytes: u64,
+    pub security_findings: Vec<SecurityFinding>,
+    pub elapsed_ms: u64,
+}
+
+const RISKY_EXEC_EXTS: &[&str] = &[
+    "exe", "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "msi", "scr", "hta",
+    "com", "pif", "reg", "dll", "cpl",
+];
+
+const DECOY_DOC_EXTS: &[&str] = &[
+    "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "jpg", "jpeg", "png", "gif", "mp3",
+    "mp4", "zip", "rar",
+];
+
+/// Analyze an archive for space breakdown, duplicate files, and pre-extraction security risks.
+pub fn analyze_archive(
+    archive_path: &Path,
+    password: Option<&str>,
+) -> Result<ArchiveAnalysisReport, RustyRarError> {
+    use std::collections::HashMap;
+
+    let started = Instant::now();
+    let listing = list_archive(archive_path, password)?;
+
+    let mut ext_map: HashMap<String, (usize, u64, u64)> = HashMap::new();
+    let mut dup_map: HashMap<(u64, u32), Vec<String>> = HashMap::new();
+    let mut largest: Vec<LargestFileItem> = Vec::new();
+    let mut findings: Vec<SecurityFinding> = Vec::new();
+
+    let total_uncompressed = listing.total_uncompressed;
+    let total_compressed = listing.total_compressed;
+
+    for e in &listing.entries {
+        // Path traversal / suspicious absolute path check
+        if e.path.contains("..") || e.path.starts_with('/') || e.path.starts_with('\\') {
+            if findings.len() < 100 {
+                findings.push(SecurityFinding {
+                    severity: "high".to_owned(),
+                    kind: "unsafe_path".to_owned(),
+                    entry_path: e.path.clone(),
+                    detail: "Path contains traversal or root prefix (blocked by Zip-Slip guard)".to_owned(),
+                });
+            }
+        }
+
+        if e.is_dir {
+            continue;
+        }
+
+        // Extension aggregation
+        let lower_name = e.name.to_ascii_lowercase();
+        let parts: Vec<&str> = lower_name.split('.').collect();
+        let ext = if parts.len() >= 2 && !parts.last().unwrap_or(&"").is_empty() {
+            parts.last().unwrap().to_string()
+        } else {
+            "(no ext)".to_owned()
+        };
+
+        let entry_agg = ext_map.entry(ext.clone()).or_insert((0, 0, 0));
+        entry_agg.0 += 1;
+        entry_agg.1 = entry_agg.1.saturating_add(e.size);
+        entry_agg.2 = entry_agg.2.saturating_add(e.compressed_size.unwrap_or(e.size));
+
+        // Duplicate detection (by size + crc32 for non-empty files)
+        if e.size > 0 {
+            if let Some(crc) = e.crc32 {
+                dup_map.entry((e.size, crc)).or_default().push(e.path.clone());
+            }
+        }
+
+        // Largest file tracking
+        let share_percent = if total_uncompressed > 0 {
+            (e.size as f64 / total_uncompressed as f64) * 100.0
+        } else {
+            0.0
+        };
+        largest.push(LargestFileItem {
+            path: e.path.clone(),
+            name: e.name.clone(),
+            size: e.size,
+            compressed_size: e.compressed_size,
+            share_percent,
+        });
+
+        // Security checks
+        if findings.len() < 100 {
+            // 1. Zip bomb / extreme compression ratio (> 100:1 and >= 10 MB uncompressed)
+            if let Some(csize) = e.compressed_size {
+                if csize > 0 && e.size >= 10 * 1024 * 1024 && (e.size / csize) >= 100 {
+                    findings.push(SecurityFinding {
+                        severity: "high".to_owned(),
+                        kind: "zip_bomb".to_owned(),
+                        entry_path: e.path.clone(),
+                        detail: format!(
+                            "Extreme compression ratio ({}:1, {} uncompressed)",
+                            e.size / csize,
+                            e.size
+                        ),
+                    });
+                }
+            }
+
+            // 2. Double extension spoofing (e.g., invoice.pdf.exe)
+            if parts.len() >= 3 {
+                let last_ext = parts[parts.len() - 1];
+                let prev_ext = parts[parts.len() - 2];
+                if RISKY_EXEC_EXTS.contains(&last_ext) && DECOY_DOC_EXTS.contains(&prev_ext) {
+                    findings.push(SecurityFinding {
+                        severity: "high".to_owned(),
+                        kind: "double_extension".to_owned(),
+                        entry_path: e.path.clone(),
+                        detail: format!("Double extension masquerading (.{prev_ext}.{last_ext})"),
+                    });
+                    continue;
+                }
+            }
+
+            // 3. Executable / script file notice
+            if RISKY_EXEC_EXTS.contains(&ext.as_str()) {
+                findings.push(SecurityFinding {
+                    severity: "medium".to_owned(),
+                    kind: "executable".to_owned(),
+                    entry_path: e.path.clone(),
+                    detail: format!("Executable or script file (.{ext})"),
+                });
+            }
+        }
+    }
+
+    let mut extensions: Vec<ExtensionBreakdown> = ext_map
+        .into_iter()
+        .map(|(extension, (file_count, total_bytes, compressed_bytes))| ExtensionBreakdown {
+            extension,
+            file_count,
+            total_bytes,
+            compressed_bytes,
+            share_percent: if total_uncompressed > 0 {
+                (total_bytes as f64 / total_uncompressed as f64) * 100.0
+            } else {
+                0.0
+            },
+        })
+        .collect();
+    extensions.sort_by(|a, b| b.total_bytes.cmp(&a.total_bytes));
+    extensions.truncate(12);
+
+    largest.sort_by(|a, b| b.size.cmp(&a.size));
+    largest.truncate(10);
+
+    let mut total_wasted_bytes = 0u64;
+    let mut duplicates: Vec<DuplicateGroup> = dup_map
+        .into_iter()
+        .filter_map(|((size, crc32), mut paths)| {
+            if paths.len() < 2 {
+                return None;
+            }
+            paths.sort();
+            let wasted = size.saturating_mul((paths.len() - 1) as u64);
+            total_wasted_bytes = total_wasted_bytes.saturating_add(wasted);
+            Some(DuplicateGroup {
+                size,
+                crc32,
+                paths,
+                wasted_bytes: wasted,
+            })
+        })
+        .collect();
+    duplicates.sort_by(|a, b| b.wasted_bytes.cmp(&a.wasted_bytes));
+    duplicates.truncate(30);
+
+    // Sort findings by severity (high -> medium -> low)
+    findings.sort_by_key(|f| match f.severity.as_str() {
+        "high" => 0,
+        "medium" => 1,
+        _ => 2,
+    });
+
+    let safety_level = if findings.iter().any(|f| f.severity == "high") {
+        "warning"
+    } else if !findings.is_empty() {
+        "caution"
+    } else {
+        "safe"
+    }
+    .to_owned();
+
+    let overall_ratio_percent = if total_uncompressed > 0 && total_compressed <= total_uncompressed {
+        ((total_uncompressed - total_compressed) as f64 / total_uncompressed as f64) * 100.0
+    } else {
+        0.0
+    };
+
+    Ok(ArchiveAnalysisReport {
+        archive_path: archive_path.to_path_buf(),
+        format_label: listing.format_label,
+        total_files: listing.entry_count,
+        total_folders: listing.folder_count,
+        total_uncompressed,
+        total_compressed,
+        overall_ratio_percent,
+        safety_level,
+        extensions,
+        largest_files: largest,
+        duplicates,
+        total_wasted_bytes,
+        security_findings: findings,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compare_and_analyze_zip_archives() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src_a = tmp.path().join("src_a");
+        let src_b = tmp.path().join("src_b");
+        fs::create_dir_all(&src_a).unwrap();
+        fs::create_dir_all(&src_b).unwrap();
+
+        fs::write(src_a.join("same.txt"), b"hello ictc").unwrap();
+        fs::write(src_a.join("dup_copy.txt"), b"hello ictc").unwrap();
+        fs::write(src_a.join("changed.txt"), b"version 1").unwrap();
+        fs::write(src_a.join("removed.txt"), b"old file").unwrap();
+        fs::write(src_a.join("invoice.pdf.exe"), b"MZ-fake").unwrap();
+
+        fs::write(src_b.join("same.txt"), b"hello ictc").unwrap();
+        fs::write(src_b.join("changed.txt"), b"version 2 updated").unwrap();
+        fs::write(src_b.join("added.txt"), b"new file").unwrap();
+
+        let zip_a = tmp.path().join("a.zip");
+        let zip_b = tmp.path().join("b.zip");
+        let cancel = CancelToken::new();
+
+        create_archive(
+            &CreateOptions {
+                inputs: vec![
+                    src_a.join("same.txt"),
+                    src_a.join("dup_copy.txt"),
+                    src_a.join("changed.txt"),
+                    src_a.join("removed.txt"),
+                    src_a.join("invoice.pdf.exe"),
+                ],
+                output_path: zip_a.clone(),
+                format: ArchiveFormat::Zip,
+                level: CompressionLevel::Normal,
+                zip_method: ZipMethod::Deflate,
+                password: None,
+                comment: None,
+                delete_sources: false,
+                threads: 2,
+            },
+            &ProgressTracker::noop("create"),
+            &cancel,
+        )
+        .unwrap();
+
+        create_archive(
+            &CreateOptions {
+                inputs: vec![
+                    src_b.join("same.txt"),
+                    src_b.join("changed.txt"),
+                    src_b.join("added.txt"),
+                ],
+                output_path: zip_b.clone(),
+                format: ArchiveFormat::Zip,
+                level: CompressionLevel::Normal,
+                zip_method: ZipMethod::Deflate,
+                password: None,
+                comment: None,
+                delete_sources: false,
+                threads: 2,
+            },
+            &ProgressTracker::noop("create"),
+            &cancel,
+        )
+        .unwrap();
+
+        let diff = compare_archives(&zip_a, &zip_b, None, None).unwrap();
+        assert_eq!(diff.identical_count, 1);
+        assert_eq!(diff.modified_count, 1);
+        assert_eq!(diff.added_count, 1);
+        assert_eq!(diff.removed_count, 3);
+
+        let report = analyze_archive(&zip_a, None).unwrap();
+        assert_eq!(report.safety_level, "warning");
+        assert_eq!(report.duplicates.len(), 1);
+        assert_eq!(report.total_wasted_bytes, 10);
+        assert!(report
+            .security_findings
+            .iter()
+            .any(|f| f.kind == "double_extension"));
+    }
+}

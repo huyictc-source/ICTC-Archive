@@ -298,3 +298,78 @@ export interface PasswordTryResult {
   sourceLabel: string | null;
   testedCount: number;
 }
+
+export type CompareEntryStatus = "added" | "removed" | "modified" | "identical";
+
+export interface ArchiveCompareEntry {
+  path: string;
+  status: CompareEntryStatus;
+  leftSize: number | null;
+  rightSize: number | null;
+  sizeDelta: number;
+  leftCrc32: number | null;
+  rightCrc32: number | null;
+}
+
+export interface ArchiveCompareReport {
+  leftPath: string;
+  rightPath: string;
+  leftTotalFiles: number;
+  rightTotalFiles: number;
+  addedCount: number;
+  removedCount: number;
+  modifiedCount: number;
+  identicalCount: number;
+  leftTotalBytes: number;
+  rightTotalBytes: number;
+  sizeDeltaBytes: number;
+  entries: ArchiveCompareEntry[];
+  elapsedMs: number;
+}
+
+export interface ExtensionBreakdown {
+  extension: string;
+  fileCount: number;
+  totalBytes: number;
+  compressedBytes: number;
+  sharePercent: number;
+}
+
+export interface LargestFileItem {
+  path: string;
+  name: string;
+  size: number;
+  compressedSize: number | null;
+  sharePercent: number;
+}
+
+export interface DuplicateGroup {
+  size: number;
+  crc32: number;
+  paths: string[];
+  wastedBytes: number;
+}
+
+export interface SecurityFinding {
+  severity: "high" | "medium" | "low" | string;
+  kind: "zip_bomb" | "double_extension" | "executable" | "unsafe_path" | string;
+  entryPath: string;
+  detail: string;
+}
+
+export interface ArchiveAnalysisReport {
+  archivePath: string;
+  formatLabel: string;
+  totalFiles: number;
+  totalFolders: number;
+  totalUncompressed: number;
+  totalCompressed: number;
+  overallRatioPercent: number;
+  safetyLevel: "safe" | "caution" | "warning" | string;
+  extensions: ExtensionBreakdown[];
+  largestFiles: LargestFileItem[];
+  duplicates: DuplicateGroup[];
+  totalWastedBytes: number;
+  securityFindings: SecurityFinding[];
+  elapsedMs: number;
+}

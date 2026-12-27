@@ -4,14 +4,15 @@ mod updater;
 use context_menu::ContextMenuStatus;
 use updater::UpdateInfo;
 use rustyrar_core::{
-    ArchiveListing, ArchiveSearchReport, BatchExtractOptions, BatchExtractSummary, BenchmarkReport,
-    CancelToken, CompressionLevel, ConvertOptions, CreateOptions, ExtractOptions, ExtractTarget,
-    FileHashes, JoinSummary, OperationSummary, PasswordCandidate, PasswordHintBundle,
-    PasswordTryResult, PreviewContent, ProgressEvent, ProgressTracker, RustyRarError, SplitSummary,
-    TestSummary, ZipMethod, add_to_zip, batch_extract, compute_file_hashes, convert_archive,
-    create_archive, delete_from_zip, discover_password_hints, extract_archive, find_in_archives,
-    join_volumes, list_archive, preview_entry, read_personal_wordlist, run_benchmark,
-    set_zip_comment, split_file, test_archive, try_password_candidates,
+    ArchiveAnalysisReport, ArchiveCompareReport, ArchiveListing, ArchiveSearchReport,
+    BatchExtractOptions, BatchExtractSummary, BenchmarkReport, CancelToken, CompressionLevel,
+    ConvertOptions, CreateOptions, ExtractOptions, ExtractTarget, FileHashes, JoinSummary,
+    OperationSummary, PasswordCandidate, PasswordHintBundle, PasswordTryResult, PreviewContent,
+    ProgressEvent, ProgressTracker, RustyRarError, SplitSummary, TestSummary, ZipMethod,
+    add_to_zip, analyze_archive, batch_extract, compare_archives, compute_file_hashes,
+    convert_archive, create_archive, delete_from_zip, discover_password_hints, extract_archive,
+    find_in_archives, join_volumes, list_archive, preview_entry, read_personal_wordlist,
+    run_benchmark, set_zip_comment, split_file, test_archive, try_password_candidates,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -744,6 +745,44 @@ async fn try_personal_wordlist_cmd(
 }
 
 #[tauri::command]
+async fn compare_archives_cmd(
+    left_path: String,
+    right_path: String,
+    left_password: Option<String>,
+    right_password: Option<String>,
+) -> Result<ArchiveCompareReport, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        compare_archives(
+            Path::new(&left_path),
+            Path::new(&right_path),
+            left_password.as_deref(),
+            right_password.as_deref(),
+        )
+        .map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+#[tauri::command]
+async fn analyze_archive_cmd(
+    archive_path: String,
+    password: Option<String>,
+) -> Result<ArchiveAnalysisReport, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        analyze_archive(Path::new(&archive_path), password.as_deref()).map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+#[tauri::command]
 fn set_window_mode_cmd(app: AppHandle, compact: bool) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
@@ -937,6 +976,8 @@ pub fn run_with_action(
             discover_password_hints_cmd,
             try_password_candidates_cmd,
             try_personal_wordlist_cmd,
+            compare_archives_cmd,
+            analyze_archive_cmd,
         ])
         .run(tauri::generate_context!())
     {

@@ -4,6 +4,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type {
+  ArchiveAnalysisReport,
+  ArchiveCompareReport,
   ArchiveListing,
   ArchiveSearchReport,
   BatchExtractOptions,
@@ -128,7 +130,7 @@ export async function setContextMenuEnabled(enabled: boolean): Promise<ContextMe
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "1.4.1";
+  if (!isTauriRuntime()) return "1.5.0";
   return invoke<string>("get_app_version_cmd");
 }
 
@@ -223,6 +225,30 @@ export async function tryPersonalWordlist(
   wordlistPath: string,
 ): Promise<PasswordTryResult> {
   return invoke<PasswordTryResult>("try_personal_wordlist_cmd", { archivePath, wordlistPath });
+}
+
+export async function compareArchives(
+  leftPath: string,
+  rightPath: string,
+  leftPassword?: string | null,
+  rightPassword?: string | null,
+): Promise<ArchiveCompareReport> {
+  return invoke<ArchiveCompareReport>("compare_archives_cmd", {
+    leftPath,
+    rightPath,
+    leftPassword: leftPassword || null,
+    rightPassword: rightPassword || null,
+  });
+}
+
+export async function analyzeArchive(
+  archivePath: string,
+  password?: string | null,
+): Promise<ArchiveAnalysisReport> {
+  return invoke<ArchiveAnalysisReport>("analyze_archive_cmd", {
+    archivePath,
+    password: password || null,
+  });
 }
 
 export async function pickMultipleArchives(): Promise<string[]> {

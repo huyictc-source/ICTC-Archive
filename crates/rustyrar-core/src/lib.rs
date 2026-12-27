@@ -26,9 +26,11 @@ pub use password_assist::{
     verify_archive_password,
 };
 pub use pro::{
-    ArchiveSearchHit, ArchiveSearchReport, BatchExtractOptions, BatchExtractSummary,
-    BenchmarkReport, BenchmarkRow, ConvertOptions, FileHashes, JoinSummary, SplitSummary,
-    batch_extract, compute_file_hashes, convert_archive, find_in_archives, join_volumes,
+    ArchiveAnalysisReport, ArchiveCompareEntry, ArchiveCompareReport, ArchiveSearchHit,
+    ArchiveSearchReport, BatchExtractOptions, BatchExtractSummary, BenchmarkReport, BenchmarkRow,
+    CompareEntryStatus, ConvertOptions, DuplicateGroup, ExtensionBreakdown, FileHashes,
+    JoinSummary, LargestFileItem, SecurityFinding, SplitSummary, analyze_archive, batch_extract,
+    compare_archives, compute_file_hashes, convert_archive, find_in_archives, join_volumes,
     run_benchmark, split_file,
 };
 pub use progress::{CancelToken, ProgressEvent, ProgressTracker};
