@@ -25,7 +25,6 @@ import { UpdateModal } from "@/components/UpdateModal";
 import {
   addToZip,
   cancelJob,
-  checkForUpdate,
   deleteFromZip,
   getAppVersion,
   getContextMenuStatus,
@@ -57,6 +56,7 @@ import {
   windowControls,
 } from "@/lib/tauri";
 import { basename, dirname, formatBytes, stripArchiveExtension } from "@/lib/format";
+import { checkForUpdateGuarded } from "@/lib/updateGuard";
 import { useI18n } from "@/lib/i18n";
 import type {
   ArchiveEntry,
@@ -420,9 +420,9 @@ export function App() {
         setContextMenuStatus(ctx);
         setAppVersion(ver);
 
-        // Silent background update check (opens UpdateModal when a new unskipped version exists)
+        // Silent background update check (6h local cache + daily quota guard)
         if (localStorage.getItem(AUTO_UPDATE_STORAGE_KEY) !== "false") {
-          void checkForUpdate()
+          void checkForUpdateGuarded({ force: false })
             .then((info) => {
               if (disposed) return;
               setUpdateInfo(info);
@@ -1302,7 +1302,7 @@ export function App() {
             setCheckingUpdate(true);
             setUpdateError(null);
             try {
-              const info = await checkForUpdate();
+              const info = await checkForUpdateGuarded({ force: true });
               setUpdateInfo(info);
               if (info.updateAvailable) {
                 setUpdateModalOpen(true);

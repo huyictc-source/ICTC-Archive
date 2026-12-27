@@ -1,6 +1,3 @@
-import { useRef } from "react";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
 import { Download, EyeOff, FileCode2, ImageIcon, Lock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Empty } from "@/components/ui/primitives";
@@ -8,8 +5,6 @@ import { FileTypeIcon } from "@/components/FileIcons";
 import { formatBytes, formatRatio } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import type { ArchiveEntry, PreviewContent } from "@/types/archive";
-
-gsap.registerPlugin(useGSAP);
 
 interface PreviewPaneProps {
   entry: ArchiveEntry | null;
@@ -31,28 +26,11 @@ export function PreviewPane({
   onEnterPassword,
 }: PreviewPaneProps) {
   const { t } = useI18n();
-  const paneRef = useRef<HTMLElement>(null);
-
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-      mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.fromTo(
-          paneRef.current,
-          { x: 14, autoAlpha: 0 },
-          { x: 0, autoAlpha: 1, duration: 0.18, ease: "power2.out", clearProps: "transform" },
-        );
-      });
-      return () => mm.revert();
-    },
-    { scope: paneRef },
-  );
 
   return (
     <aside
-      ref={paneRef}
       aria-label="Preview pane"
-      className="flex w-[340px] shrink-0 flex-col border-l border-[var(--rr-line)] bg-[var(--rr-paper)]"
+      className="ictc-enter-pane flex w-[340px] shrink-0 flex-col border-l border-[var(--rr-line)] bg-[var(--rr-paper)]"
     >
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--rr-line)] px-3">
         <div className="flex min-w-0 items-center gap-2">

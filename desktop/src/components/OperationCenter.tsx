@@ -1,6 +1,3 @@
-import { useRef } from "react";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
 import { AlertCircle, CheckCircle2, FolderOpen, Maximize2, Minimize2, Minus, Pause, Play, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RustyRarMark } from "@/components/FileIcons";
@@ -8,8 +5,6 @@ import { Progress } from "@/components/ui/primitives";
 import { basename, formatBytes, formatDurationHms, formatElapsed, formatSpeed } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import type { JobFinishedPayload, ProgressEvent } from "@/types/archive";
-
-gsap.registerPlugin(useGSAP);
 
 export interface ActiveJobMeta {
   operation: "extract" | "create" | "test";
@@ -51,28 +46,9 @@ export function OperationCenter({
   onOpenFullApp,
 }: OperationCenterProps) {
   const { t } = useI18n();
-  const modalRef = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
 
   const isRunning = activeJobId !== null;
   const visible = isRunning || lastOutcome !== null;
-
-  useGSAP(
-    () => {
-      const target = isRunning && !inBackground ? modalRef.current : cardRef.current;
-      if (!visible || !target) return;
-      const mm = gsap.matchMedia();
-      mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.fromTo(
-          target,
-          { y: 10, autoAlpha: 0 },
-          { y: 0, autoAlpha: 1, duration: 0.16, ease: "power2.out", clearProps: "transform" },
-        );
-      });
-      return () => mm.revert();
-    },
-    { scope: modalRef, dependencies: [isRunning, inBackground, lastOutcome !== null] },
-  );
 
   if (!visible && !standalone) return null;
 
@@ -297,8 +273,7 @@ export function OperationCenter({
         aria-label={windowTitle}
       >
         <div
-          ref={modalRef}
-          className="flex w-[440px] max-w-full flex-col gap-3 rounded-[var(--rr-r-12)] border border-[var(--rr-line)] bg-[var(--rr-overlay)] p-4 shadow-[var(--rr-elev-modal)]"
+          className="ictc-enter-float flex w-[440px] max-w-full flex-col gap-3 rounded-[var(--rr-r-12)] border border-[var(--rr-line)] bg-[var(--rr-overlay)] p-4 shadow-[var(--rr-elev-modal)]"
         >
           {/* Window header */}
           <div className="flex items-center justify-between gap-2 border-b border-[var(--rr-line)] pb-2.5">
@@ -409,10 +384,9 @@ export function OperationCenter({
   // Compact bottom-right floating status card (Background mode or Completion banner)
   return (
     <div
-      ref={cardRef}
       role="status"
       aria-live="polite"
-      className="fixed right-4 bottom-9 z-40 w-[390px] max-w-[calc(100vw-32px)] rounded-[var(--rr-r-12)] border border-[var(--rr-line)] bg-[var(--rr-overlay)] p-3.5 shadow-[var(--rr-elev-float)]"
+      className="ictc-enter-float fixed right-4 bottom-9 z-40 w-[390px] max-w-[calc(100vw-32px)] rounded-[var(--rr-r-12)] border border-[var(--rr-line)] bg-[var(--rr-overlay)] p-3.5 shadow-[var(--rr-elev-float)]"
     >
       {isRunning ? (
         <div className="flex flex-col gap-2.5">
