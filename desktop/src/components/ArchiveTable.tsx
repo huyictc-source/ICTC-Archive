@@ -3,6 +3,7 @@ import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
   ArrowDown,
   ArrowUp,
+  ExternalLink,
   FolderArchive,
   FolderOpen,
   FolderOutput,
@@ -304,13 +305,26 @@ export function ArchiveTable({
                   <ContextMenu.Portal>
                     <ContextMenu.Content className="min-w-[220px] rounded-[var(--rr-r-12)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)]">
                       <ContextMenu.Group>
-                        <CtxItem
-                          icon={<Eye className="size-4" />}
-                          label={e.isDir ? t("ctxOpenFolder") : t("preview")}
-                          onSelect={() =>
-                            e.isDir ? onOpenArchiveEntry(row) : onPreviewEntry(e)
-                          }
-                        />
+                        {e.isDir ? (
+                          <CtxItem
+                            icon={<FolderOpen className="size-4" />}
+                            label={t("ctxOpenFolder")}
+                            onSelect={() => onOpenArchiveEntry(row)}
+                          />
+                        ) : (
+                          <>
+                            <CtxItem
+                              icon={<ExternalLink className="size-4" />}
+                              label={t("ctxOpenDirectly")}
+                              onSelect={() => onOpenArchiveEntry(row)}
+                            />
+                            <CtxItem
+                              icon={<Eye className="size-4" />}
+                              label={t("preview")}
+                              onSelect={() => onPreviewEntry(e)}
+                            />
+                          </>
+                        )}
                         <CtxItem
                           icon={<FolderOutput className="size-4" />}
                           label={t("extractToFolder")}

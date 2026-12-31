@@ -390,14 +390,147 @@ async fn prepare_drag_out_cmd(
         }
 
         if let Ok(mut dirs) = app.state::<AppState>().drag_staging_dirs.lock() {
-            // Keep at most 4 recent drag staging buffers alive so OS paste/drop finishes safely
-            if dirs.len() >= 4 {
+            // Keep at most 12 recent staging buffers alive so OS paste/drop & directly opened files stay readable
+            if dirs.len() >= 12 {
                 dirs.remove(0);
             }
             dirs.push(staging);
         }
 
         Ok(out_paths)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+/// Transparently extract a single archive entry to a temp folder and open it with the OS default app.
+#[tauri::command]
+async fn open_entry_directly_cmd(
+    app: AppHandle,
+    archive_path: String,
+    entry_path: String,
+    password: Option<String>,
+) -> Result<String, CommandError> {
+    let trimmed = entry_path.trim().trim_end_matches('/').to_owned();
+    if trimmed.is_empty() {
+        return Err(CommandError {
+            code: "invalid_input".to_owned(),
+            message: "entry path is empty".to_owned(),
+        });
+    }
+
+    tokio::task::spawn_blocking(move || {
+        let staging = tempfile::Builder::new()
+            .prefix("ictc-open-")
+            .tempdir()
+            .map_err(|e| CommandError {
+                code: "io_error".to_owned(),
+                message: e.to_string(),
+            })?;
+
+        let opts = ExtractOptions {
+            archive_path: PathBuf::from(&archive_path),
+            target: ExtractTarget::Custom(staging.path().to_path_buf()),
+            password,
+            selected_entries: vec![entry_path.clone()],
+            overwrite: true,
+        };
+        let tracker = ProgressTracker::noop("open-entry");
+        let cancel = CancelToken::new();
+        extract_archive(&opts, 0, &tracker, &cancel).map_err(CommandError::from)?;
+
+        let mut disk = staging
+            .path()
+            .join(trimmed.replace('/', std::path::MAIN_SEPARATOR_STR));
+
+        // Fallback: if the extractor normalized/flattened the filename, locate the extracted file in staging
+        if !disk.exists() {
+            let target_name = Path::new(&trimmed)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_ascii_lowercase());
+            let mut stack = vec![staging.path().to_path_buf()];
+            while let Some(dir) = stack.pop() {
+                if let Ok(rd) = fs::read_dir(&dir) {
+                    for ent in rd.flatten() {
+                        let p = ent.path();
+                        if p.is_dir() {
+                            stack.push(p);
+                        } else if p.is_file() {
+                            if target_name.as_deref()
+                                == p.file_name()
+                                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                                    .as_deref()
+                            {
+                                disk = p;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !disk.exists() || !disk.is_file() {
+            return Err(CommandError {
+                code: "entry_not_found".to_owned(),
+                message: format!("could not locate extracted file for '{entry_path}'"),
+            });
+        }
+
+        let disk_str = disk.to_string_lossy().into_owned();
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            std::process::Command::new("powershell.exe")
+                .args([
+                    "-NoProfile",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    "Start-Process -LiteralPath $env:ICTC_OPEN_FILE",
+                ])
+                .env("ICTC_OPEN_FILE", &disk_str)
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+                .map_err(|e| CommandError {
+                    code: "io_error".to_owned(),
+                    message: format!("failed to launch default application: {e}"),
+                })?;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            std::process::Command::new("open")
+                .arg(&disk)
+                .spawn()
+                .map_err(|e| CommandError {
+                    code: "io_error".to_owned(),
+                    message: format!("failed to open file: {e}"),
+                })?;
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            std::process::Command::new("xdg-open")
+                .arg(&disk)
+                .spawn()
+                .map_err(|e| CommandError {
+                    code: "io_error".to_owned(),
+                    message: format!("failed to open file: {e}"),
+                })?;
+        }
+
+        if let Ok(mut dirs) = app.state::<AppState>().drag_staging_dirs.lock() {
+            if dirs.len() >= 12 {
+                dirs.remove(0);
+            }
+            dirs.push(staging);
+        }
+
+        Ok(disk_str)
     })
     .await
     .map_err(|e| CommandError {
@@ -953,6 +1086,7 @@ pub fn run_with_action(
             cancel_job_cmd,
             set_job_paused_cmd,
             prepare_drag_out_cmd,
+            open_entry_directly_cmd,
             get_quick_places_cmd,
             list_disk_directory_cmd,
             get_context_menu_status_cmd,

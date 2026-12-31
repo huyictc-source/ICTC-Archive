@@ -374,6 +374,8 @@ const MESSAGES = {
     pwStrengthStrong: "Rất mạnh",
     pwCopy: "Chép",
     pwCopied: "Đã chép",
+    ctxOpenDirectly: "Mở trực tiếp (không giải nén)",
+    previewOpenFile: "Mở tệp",
   },
   en: {
     appName: "ICTC Archive",
@@ -744,6 +746,8 @@ const MESSAGES = {
     pwStrengthStrong: "Very strong",
     pwCopy: "Copy",
     pwCopied: "Copied",
+    ctxOpenDirectly: "Open directly",
+    previewOpenFile: "Open file",
   },
 } as const;
 

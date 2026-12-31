@@ -101,6 +101,18 @@ export async function prepareDragOut(
   });
 }
 
+export async function openArchiveEntryDirectly(
+  archivePath: string,
+  entryPath: string,
+  password?: string | null,
+): Promise<string> {
+  return invoke<string>("open_entry_directly_cmd", {
+    archivePath,
+    entryPath,
+    password: password || null,
+  });
+}
+
 export async function nativeStartDragOut(paths: string[]): Promise<void> {
   if (!isTauriRuntime() || paths.length === 0) return;
   await startDrag({
@@ -130,7 +142,7 @@ export async function setContextMenuEnabled(enabled: boolean): Promise<ContextMe
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "1.5.1";
+  if (!isTauriRuntime()) return "1.5.2";
   return invoke<string>("get_app_version_cmd");
 }
 

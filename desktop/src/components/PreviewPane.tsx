@@ -1,4 +1,4 @@
-import { Download, EyeOff, FileCode2, ImageIcon, Lock, X } from "lucide-react";
+import { Download, ExternalLink, EyeOff, FileCode2, ImageIcon, Lock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Empty } from "@/components/ui/primitives";
 import { FileTypeIcon } from "@/components/FileIcons";
@@ -12,6 +12,7 @@ interface PreviewPaneProps {
   loading: boolean;
   error: string | null;
   onClose: () => void;
+  onOpenEntry?: (entry: ArchiveEntry) => void;
   onExtractEntry: (entry: ArchiveEntry) => void;
   onEnterPassword: () => void;
 }
@@ -22,6 +23,7 @@ export function PreviewPane({
   loading,
   error,
   onClose,
+  onOpenEntry,
   onExtractEntry,
   onEnterPassword,
 }: PreviewPaneProps) {
@@ -155,14 +157,22 @@ export function PreviewPane({
             ) : null}
           </div>
 
-          <div className="flex items-center justify-between border-t border-[var(--rr-line)] px-3 py-2">
+          <div className="flex items-center justify-between gap-2 border-t border-[var(--rr-line)] px-3 py-2">
             <span className="truncate font-mono text-[11px] text-[var(--rr-text-subtle)]">
               {entry.path}
             </span>
-            <Button size="sm" variant="outline" onClick={() => onExtractEntry(entry)}>
-              <Download data-icon="inline-start" />
-              {t("previewExtract")}
-            </Button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onOpenEntry ? (
+                <Button size="sm" onClick={() => onOpenEntry(entry)}>
+                  <ExternalLink data-icon="inline-start" />
+                  {t("previewOpenFile")}
+                </Button>
+              ) : null}
+              <Button size="sm" variant="outline" onClick={() => onExtractEntry(entry)}>
+                <Download data-icon="inline-start" />
+                {t("previewExtract")}
+              </Button>
+            </div>
           </div>
         </div>
       )}

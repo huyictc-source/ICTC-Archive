@@ -40,6 +40,7 @@ import {
   onJobProgress,
   onUpdateProgress,
   onWindowFileDrop,
+  openArchiveEntryDirectly,
   openFolderInExplorer,
   pickArchiveToOpen,
   pickFilesOrFolders,
@@ -1091,8 +1092,30 @@ export function App() {
                 onOpenArchiveEntry={(row) => {
                   if (row.entry.isDir) {
                     navigateArchiveSubPath(row.entry.path);
-                  } else {
-                    loadPreview(row.entry);
+                  } else if (listing) {
+                    void openArchiveEntryDirectly(
+                      listing.archivePath,
+                      row.entry.path,
+                      archivePassword,
+                    ).catch((err) => {
+                      const code = (err as { code?: string })?.code ?? "";
+                      const msg = String((err as { message?: string })?.message ?? err);
+                      if (code === "password_required" || code === "invalid_password") {
+                        setPendingPasswordTarget({ path: listing.archivePath, action: "open" });
+                        setPasswordPromptErr(code === "invalid_password" ? msg : null);
+                        setPasswordPromptOpen(true);
+                      } else {
+                        setLastOutcome({
+                          jobId: 0,
+                          ok: false,
+                          cancelled: false,
+                          summary: null,
+                          testSummary: null,
+                          error: msg,
+                          errorCode: code || "open_error",
+                        });
+                      }
+                    });
                   }
                 }}
                 onOpenDiskItem={(item) => {
@@ -1129,6 +1152,31 @@ export function App() {
                   loading={previewLoading}
                   error={previewError}
                   onClose={() => setPreviewOpen(false)}
+                  onOpenEntry={(entry) => {
+                    void openArchiveEntryDirectly(
+                      listing.archivePath,
+                      entry.path,
+                      archivePassword,
+                    ).catch((err) => {
+                      const code = (err as { code?: string })?.code ?? "";
+                      const msg = String((err as { message?: string })?.message ?? err);
+                      if (code === "password_required" || code === "invalid_password") {
+                        setPendingPasswordTarget({ path: listing.archivePath, action: "open" });
+                        setPasswordPromptErr(code === "invalid_password" ? msg : null);
+                        setPasswordPromptOpen(true);
+                      } else {
+                        setLastOutcome({
+                          jobId: 0,
+                          ok: false,
+                          cancelled: false,
+                          summary: null,
+                          testSummary: null,
+                          error: msg,
+                          errorCode: code || "open_error",
+                        });
+                      }
+                    });
+                  }}
                   onExtractEntry={(entry) =>
                     runExtract({ mode: "to_folder" }, true, archivePassword, [entry.path])
                   }
