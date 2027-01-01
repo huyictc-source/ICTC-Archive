@@ -6,13 +6,14 @@ use updater::UpdateInfo;
 use rustyrar_core::{
     ArchiveAnalysisReport, ArchiveCompareReport, ArchiveListing, ArchiveSearchReport,
     BatchExtractOptions, BatchExtractSummary, BenchmarkReport, CancelToken, CompressionLevel,
-    ConvertOptions, CreateOptions, ExtractOptions, ExtractTarget, FileHashes, JoinSummary,
-    OperationSummary, PasswordCandidate, PasswordHintBundle, PasswordTryResult, PreviewContent,
-    ProgressEvent, ProgressTracker, RustyRarError, SplitSummary, TestSummary, ZipMethod,
-    add_to_zip, analyze_archive, batch_extract, compare_archives, compute_file_hashes,
+    ContentSearchReport, ConvertOptions, CreateOptions, ExtractOptions, ExtractTarget, FileHashes,
+    JoinSummary, OperationSummary, PasswordCandidate, PasswordHintBundle, PasswordTryResult,
+    PreviewContent, ProgressEvent, ProgressTracker, RustyRarError, SplitSummary, TestSummary,
+    ZipMethod, add_to_zip, analyze_archive, batch_extract, compare_archives, compute_file_hashes,
     convert_archive, create_archive, delete_from_zip, discover_password_hints, extract_archive,
     find_in_archives, join_volumes, list_archive, preview_entry, read_personal_wordlist,
-    run_benchmark, set_zip_comment, split_file, test_archive, try_password_candidates,
+    run_benchmark, search_content_in_archives, set_zip_comment, split_file, test_archive,
+    try_password_candidates,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -530,6 +531,49 @@ async fn open_entry_directly_cmd(
             dirs.push(staging);
         }
 
+        // Auto-Repack Watcher: for editable .zip archives, watch the opened temp file for saves
+        if archive_path.to_ascii_lowercase().ends_with(".zip") {
+            if let Ok(meta) = fs::metadata(&disk) {
+                let initial_mtime = meta.modified().ok();
+                let initial_len = meta.len();
+                let watch_disk = disk.clone();
+                let watch_archive = archive_path.clone();
+                let watch_entry = entry_path.clone();
+                let watch_name = disk
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| entry_path.clone());
+                let app_ev = app.clone();
+
+                std::thread::spawn(move || {
+                    let mut last_mtime = initial_mtime;
+                    let mut last_len = initial_len;
+                    // Poll every 2s for up to 30 minutes (900 ticks)
+                    for _ in 0..900 {
+                        std::thread::sleep(std::time::Duration::from_secs(2));
+                        let Ok(m) = fs::metadata(&watch_disk) else {
+                            break;
+                        };
+                        let cur_mtime = m.modified().ok();
+                        let cur_len = m.len();
+                        if cur_mtime != last_mtime || cur_len != last_len {
+                            last_mtime = cur_mtime;
+                            last_len = cur_len;
+                            let _ = app_ev.emit(
+                                "ictc://opened-file-modified",
+                                serde_json::json!({
+                                    "archivePath": watch_archive,
+                                    "entryPath": watch_entry,
+                                    "tempPath": watch_disk.to_string_lossy().into_owned(),
+                                    "fileName": watch_name,
+                                }),
+                            );
+                        }
+                    }
+                });
+            }
+        }
+
         Ok(disk_str)
     })
     .await
@@ -916,6 +960,47 @@ async fn analyze_archive_cmd(
 }
 
 #[tauri::command]
+async fn search_content_in_archives_cmd(
+    folder: String,
+    query: String,
+    recursive: bool,
+) -> Result<ContentSearchReport, CommandError> {
+    tokio::task::spawn_blocking(move || {
+        search_content_in_archives(Path::new(&folder), &query, recursive).map_err(CommandError::from)
+    })
+    .await
+    .map_err(|e| CommandError {
+        code: "join_error".to_owned(),
+        message: e.to_string(),
+    })?
+}
+
+fn cleanup_stale_temp_dirs() {
+    let tmp = std::env::temp_dir();
+    let max_age = std::time::Duration::from_secs(24 * 3600);
+    let Ok(rd) = fs::read_dir(&tmp) else {
+        return;
+    };
+    for ent in rd.flatten() {
+        let name = ent.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("ictc-open-") && !name.starts_with("rustyrar-drag-") {
+            continue;
+        }
+        let path = ent.path();
+        if !path.is_dir() {
+            continue;
+        }
+        if let Ok(meta) = ent.metadata() {
+            if let Ok(modified) = meta.modified() {
+                if modified.elapsed().map(|d| d > max_age).unwrap_or(false) {
+                    let _ = fs::remove_dir_all(&path);
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
 fn set_window_mode_cmd(app: AppHandle, compact: bool) -> Result<(), String> {
     let win = app
         .get_webview_window("main")
@@ -1066,6 +1151,7 @@ pub fn run_with_action(
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_drag::init())
         .setup(move |app| {
+            std::thread::spawn(cleanup_stale_temp_dirs);
             if start_compact {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.set_min_size(Some(tauri::LogicalSize::new(420.0, 290.0)));
@@ -1112,6 +1198,7 @@ pub fn run_with_action(
             try_personal_wordlist_cmd,
             compare_archives_cmd,
             analyze_archive_cmd,
+            search_content_in_archives_cmd,
         ])
         .run(tauri::generate_context!())
     {

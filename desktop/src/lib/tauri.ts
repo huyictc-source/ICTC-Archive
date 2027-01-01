@@ -12,6 +12,7 @@ import type {
   BatchExtractSummary,
   BenchmarkReport,
   CompressionLevel,
+  ContentSearchReport,
   ContextMenuStatus,
   ConvertOptions,
   CreateOptions,
@@ -21,6 +22,7 @@ import type {
   JobFinishedPayload,
   JobProgressPayload,
   JoinSummary,
+  OpenedFileModifiedEvent,
   PasswordCandidate,
   PasswordHintBundle,
   PasswordTryResult,
@@ -142,7 +144,7 @@ export async function setContextMenuEnabled(enabled: boolean): Promise<ContextMe
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "1.5.2";
+  if (!isTauriRuntime()) return "2.0.0";
   return invoke<string>("get_app_version_cmd");
 }
 
@@ -263,6 +265,25 @@ export async function analyzeArchive(
   });
 }
 
+export async function searchContentInArchives(
+  folder: string,
+  query: string,
+  recursive = true,
+): Promise<ContentSearchReport> {
+  return invoke<ContentSearchReport>("search_content_in_archives_cmd", {
+    folder,
+    query,
+    recursive,
+  });
+}
+
+export async function onOpenedFileModified(
+  handler: (payload: OpenedFileModifiedEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<OpenedFileModifiedEvent>("ictc://opened-file-modified", (e) => handler(e.payload));
+}
+
 export async function pickMultipleArchives(): Promise<string[]> {
   const res = await open({
     multiple: true,
@@ -270,7 +291,7 @@ export async function pickMultipleArchives(): Promise<string[]> {
     filters: [
       {
         name: "Archives",
-        extensions: ["zip", "rar", "7z", "tar", "gz", "tgz", "zst", "zstd", "tzst"],
+        extensions: ["zip", "rar", "7z", "tar", "gz", "tgz", "zst", "zstd", "tzst", "xz", "txz"],
       },
     ],
   });
@@ -310,7 +331,7 @@ export async function pickArchiveToOpen(): Promise<string | null> {
     filters: [
       {
         name: "Archives",
-        extensions: ["zip", "rar", "7z", "tar", "gz", "tgz", "zst", "zstd", "tzst"],
+        extensions: ["zip", "rar", "7z", "tar", "gz", "tgz", "zst", "zstd", "tzst", "xz", "txz"],
       },
     ],
   });

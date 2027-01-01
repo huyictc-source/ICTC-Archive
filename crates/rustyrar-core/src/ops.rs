@@ -19,9 +19,12 @@ pub fn list_archive(
         ArchiveFormat::Zip => zip_fmt::list_zip(archive_path, password),
         ArchiveFormat::SevenZ => sevenz_fmt::list_7z(archive_path, password),
         ArchiveFormat::Rar => rar_fmt::list_rar(archive_path, password),
-        ArchiveFormat::Tar | ArchiveFormat::TarGz | ArchiveFormat::TarZst | ArchiveFormat::Gz => {
-            tar_fmt::list_tar(archive_path, format)
-        }
+        ArchiveFormat::Tar
+        | ArchiveFormat::TarGz
+        | ArchiveFormat::TarZst
+        | ArchiveFormat::TarXz
+        | ArchiveFormat::Gz
+        | ArchiveFormat::Xz => tar_fmt::list_tar(archive_path, format),
         ArchiveFormat::Zst => zstd_fmt::list_zst(archive_path),
     }
 }
@@ -100,7 +103,7 @@ pub fn extract_archive(
     let pw = opts.password.as_deref().filter(|s| !s.is_empty());
     let dest_dir = match &opts.target {
         ExtractTarget::Smart => {
-            if matches!(format, ArchiveFormat::Gz | ArchiveFormat::Zst) {
+            if matches!(format, ArchiveFormat::Gz | ArchiveFormat::Zst | ArchiveFormat::Xz) {
                 resolve_extract_destination(&opts.archive_path, &ExtractTarget::Here)
             } else {
                 let listing = list_archive(&opts.archive_path, pw)?;
@@ -110,7 +113,7 @@ pub fn extract_archive(
         other => resolve_extract_destination(&opts.archive_path, other),
     };
 
-    match format {
+    let summary = match format {
         ArchiveFormat::Zip => zip_fmt::extract_zip(
             &opts.archive_path,
             &dest_dir,
@@ -120,7 +123,7 @@ pub fn extract_archive(
             threads,
             tracker,
             cancel,
-        ),
+        )?,
         ArchiveFormat::SevenZ => sevenz_fmt::extract_7z(
             &opts.archive_path,
             &dest_dir,
@@ -129,7 +132,7 @@ pub fn extract_archive(
             opts.overwrite,
             tracker,
             cancel,
-        ),
+        )?,
         ArchiveFormat::Rar => rar_fmt::extract_rar(
             &opts.archive_path,
             &dest_dir,
@@ -138,25 +141,57 @@ pub fn extract_archive(
             opts.overwrite,
             tracker,
             cancel,
-        ),
-        ArchiveFormat::Tar | ArchiveFormat::TarGz | ArchiveFormat::TarZst | ArchiveFormat::Gz => {
-            tar_fmt::extract_tar(
-                &opts.archive_path,
-                &dest_dir,
-                format,
-                &opts.selected_entries,
-                opts.overwrite,
-                tracker,
-                cancel,
-            )
-        }
+        )?,
+        ArchiveFormat::Tar
+        | ArchiveFormat::TarGz
+        | ArchiveFormat::TarZst
+        | ArchiveFormat::TarXz
+        | ArchiveFormat::Gz
+        | ArchiveFormat::Xz => tar_fmt::extract_tar(
+            &opts.archive_path,
+            &dest_dir,
+            format,
+            &opts.selected_entries,
+            opts.overwrite,
+            tracker,
+            cancel,
+        )?,
         ArchiveFormat::Zst => zstd_fmt::extract_zst(
             &opts.archive_path,
             &dest_dir,
             opts.overwrite,
             tracker,
             cancel,
-        ),
+        )?,
+    };
+
+    // Propagate Windows Mark-of-the-Web (Zone.Identifier ADS) from archive to extracted files
+    #[cfg(windows)]
+    propagate_motw_windows(&opts.archive_path, &dest_dir);
+
+    Ok(summary)
+}
+
+#[cfg(windows)]
+fn propagate_motw_windows(archive_path: &Path, dest_dir: &Path) {
+    let ads_src = format!("{}:Zone.Identifier", archive_path.to_string_lossy());
+    let Ok(zone_bytes) = std::fs::read(&ads_src) else {
+        return;
+    };
+    if zone_bytes.is_empty() || zone_bytes.len() > 8192 {
+        return;
+    }
+    for entry in walkdir::WalkDir::new(dest_dir)
+        .follow_links(false)
+        .into_iter()
+        .flatten()
+    {
+        if entry.file_type().is_file() {
+            let ads_dst = format!("{}:Zone.Identifier", entry.path().to_string_lossy());
+            if !Path::new(&ads_dst).exists() {
+                let _ = std::fs::write(&ads_dst, &zone_bytes);
+            }
+        }
     }
 }
 
@@ -201,7 +236,11 @@ pub fn create_archive(
             tracker,
             cancel,
         )?,
-        ArchiveFormat::Tar | ArchiveFormat::TarGz | ArchiveFormat::Gz => tar_fmt::create_tar_or_gz(
+        ArchiveFormat::Tar
+        | ArchiveFormat::TarGz
+        | ArchiveFormat::TarXz
+        | ArchiveFormat::Gz
+        | ArchiveFormat::Xz => tar_fmt::create_tar_or_gz(
             &opts.inputs,
             &opts.output_path,
             opts.format,
@@ -259,9 +298,12 @@ pub fn test_archive(
         ArchiveFormat::Zip => zip_fmt::test_zip(archive_path, pw, tracker, cancel),
         ArchiveFormat::SevenZ => sevenz_fmt::test_7z(archive_path, pw, tracker, cancel),
         ArchiveFormat::Rar => rar_fmt::test_rar(archive_path, pw, tracker, cancel),
-        ArchiveFormat::Tar | ArchiveFormat::TarGz | ArchiveFormat::TarZst | ArchiveFormat::Gz => {
-            tar_fmt::test_tar(archive_path, format, tracker, cancel)
-        }
+        ArchiveFormat::Tar
+        | ArchiveFormat::TarGz
+        | ArchiveFormat::TarZst
+        | ArchiveFormat::TarXz
+        | ArchiveFormat::Gz
+        | ArchiveFormat::Xz => tar_fmt::test_tar(archive_path, format, tracker, cancel),
         ArchiveFormat::Zst => zstd_fmt::test_zst(archive_path, tracker, cancel),
     }
 }
@@ -278,9 +320,12 @@ pub fn preview_entry(
         ArchiveFormat::Zip => zip_fmt::preview_zip(archive_path, entry_path, pw),
         ArchiveFormat::SevenZ => sevenz_fmt::preview_7z(archive_path, entry_path, pw),
         ArchiveFormat::Rar => rar_fmt::preview_rar(archive_path, entry_path, pw),
-        ArchiveFormat::Tar | ArchiveFormat::TarGz | ArchiveFormat::TarZst | ArchiveFormat::Gz => {
-            tar_fmt::preview_tar_or_gz(archive_path, format, entry_path)
-        }
+        ArchiveFormat::Tar
+        | ArchiveFormat::TarGz
+        | ArchiveFormat::TarZst
+        | ArchiveFormat::TarXz
+        | ArchiveFormat::Gz
+        | ArchiveFormat::Xz => tar_fmt::preview_tar_or_gz(archive_path, format, entry_path),
         ArchiveFormat::Zst => zstd_fmt::preview_zst(archive_path, entry_path),
     }
 }

@@ -62,7 +62,9 @@ const FORMAT_EXT: Record<ArchiveFormat, string> = {
   zst: "zst",
   tar: "tar",
   tar_zst: "tar.zst",
+  tar_xz: "tar.xz",
   gz: "gz",
+  xz: "xz",
   rar: "rar",
 };
 
@@ -296,6 +298,7 @@ export function CreateArchiveDialog({
                       <SelectItem value="zip">ZIP (.zip)</SelectItem>
                       <SelectItem value="seven_z">7-Zip (.7z)</SelectItem>
                       <SelectItem value="tar_gz">TAR + GZip (.tar.gz)</SelectItem>
+                      <SelectItem value="tar_xz">TAR + XZ (.tar.xz)</SelectItem>
                       <SelectItem value="zst">Zstandard (.zst)</SelectItem>
                       <SelectItem value="tar_zst">TAR + Zstd (.tar.zst)</SelectItem>
                       <SelectItem value="tar">TAR (.tar)</SelectItem>

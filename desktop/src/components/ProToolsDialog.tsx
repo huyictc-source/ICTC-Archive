@@ -49,6 +49,7 @@ import {
   pickSingleFile,
   runBatchExtract,
   runBenchmark,
+  searchContentInArchives,
   splitFile,
 } from "@/lib/tauri";
 import type {
@@ -60,6 +61,7 @@ import type {
   BenchmarkReport,
   CompareEntryStatus,
   CompressionLevel,
+  ContentSearchReport,
   ConvertOptions,
   ExtractTarget,
   FileHashes,
@@ -95,7 +97,9 @@ const FORMAT_EXT: Record<ArchiveFormat, string> = {
   zst: "zst",
   tar: "tar",
   tar_zst: "tar.zst",
+  tar_xz: "tar.xz",
   gz: "gz",
+  xz: "xz",
   rar: "rar",
 };
 
@@ -164,12 +168,14 @@ export function ProToolsDialog({
   const [benchReport, setBenchReport] = useState<BenchmarkReport | null>(null);
   const [benchErr, setBenchErr] = useState<string | null>(null);
 
-  // Find in Archives state (WinRAR 7.20+ style + Copy Results)
+  // Find in Archives state (WinRAR 7.20+ style + v2.0 Full-Text .docx/.txt Search)
+  const [findMode, setFindMode] = useState<"name" | "content">("name");
   const [findFolder, setFindFolder] = useState("");
   const [findQuery, setFindQuery] = useState("");
   const [findRecursive, setFindRecursive] = useState(true);
   const [findBusy, setFindBusy] = useState(false);
   const [findReport, setFindReport] = useState<ArchiveSearchReport | null>(null);
+  const [contentReport, setContentReport] = useState<ContentSearchReport | null>(null);
   const [findCopied, setFindCopied] = useState(false);
   const [findErr, setFindErr] = useState<string | null>(null);
 
@@ -336,8 +342,15 @@ export function ProToolsDialog({
     setFindErr(null);
     setFindBusy(true);
     try {
-      const res = await findInArchives(findFolder.trim(), findQuery.trim(), findRecursive);
-      setFindReport(res);
+      if (findMode === "content") {
+        setFindReport(null);
+        const res = await searchContentInArchives(findFolder.trim(), findQuery.trim(), findRecursive);
+        setContentReport(res);
+      } else {
+        setContentReport(null);
+        const res = await findInArchives(findFolder.trim(), findQuery.trim(), findRecursive);
+        setFindReport(res);
+      }
     } catch (e) {
       setFindErr(String((e as { message?: string })?.message ?? e));
     } finally {
@@ -877,9 +890,26 @@ export function ProToolsDialog({
           </FieldGroup>
         ) : null}
 
-        {/* Tab 4: Find in Archives (WinRAR 7.20+ style) */}
+        {/* Tab 4: Find in Archives (Filename + v2.0 Full-Text .docx/.txt) */}
         {tab === "find" ? (
           <FieldGroup className="mt-4">
+            <div className="flex gap-1 rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-wash)] p-1">
+              {(["name", "content"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setFindMode(m)}
+                  className={`flex-1 cursor-pointer rounded-[var(--rr-r-4)] px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                    findMode === m
+                      ? "bg-[var(--rr-paper)] text-[var(--rr-signal)] ring-1 ring-[var(--rr-line-strong)]"
+                      : "text-[var(--rr-text-muted)] hover:text-foreground"
+                  }`}
+                >
+                  {m === "name" ? t("findModeName") : t("findModeContent")}
+                </button>
+              ))}
+            </div>
+
             <Field>
               <FieldLabel>{t("findFolderLabel")}</FieldLabel>
               <div className="flex gap-2">
@@ -903,7 +933,7 @@ export function ProToolsDialog({
                 <Input
                   value={findQuery}
                   onChange={(e) => setFindQuery(e.target.value)}
-                  placeholder={t("findQueryPlaceholder")}
+                  placeholder={findMode === "content" ? t("findContentPlaceholder") : t("findQueryPlaceholder")}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
@@ -926,6 +956,51 @@ export function ProToolsDialog({
               <FieldLabel>{t("findRecursive")}</FieldLabel>
               <Switch checked={findRecursive} onCheckedChange={setFindRecursive} />
             </Field>
+
+            {contentReport ? (
+              <div className="flex flex-col gap-2">
+                <div className="text-[12px] font-medium text-foreground">
+                  {t("findContentSummary", {
+                    archives: contentReport.archivesScanned,
+                    files: contentReport.filesInspected,
+                    hits: contentReport.hits.length,
+                    ms: contentReport.elapsedMs,
+                  })}
+                </div>
+                <div className="max-h-52 overflow-y-auto rounded-[var(--rr-r-8)] border border-[var(--rr-line)] bg-[var(--rr-wash)] p-1.5 text-[12px]">
+                  {contentReport.hits.length === 0 ? (
+                    <div className="px-2 py-2 text-[var(--rr-text-subtle)]">{t("findNoHits")}</div>
+                  ) : (
+                    contentReport.hits.map((h, i) => (
+                      <button
+                        key={`${h.archivePath}-${h.entryPath}-${i}`}
+                        type="button"
+                        onClick={() => {
+                          onOpenArchiveFromSearch?.(h.archivePath);
+                          onOpenChange(false);
+                        }}
+                        className="flex w-full cursor-pointer flex-col gap-0.5 rounded-[var(--rr-r-4)] px-2 py-1.5 text-left hover:bg-[var(--rr-wash-strong)]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono font-medium text-foreground">
+                            {h.entryName}
+                          </span>
+                          <span className="shrink-0 rounded bg-[var(--rr-signal-wash)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--rr-signal)]">
+                            {h.docKind}
+                          </span>
+                        </div>
+                        <div className="truncate font-mono text-[11px] text-[var(--rr-text-subtle)]">
+                          {basename(h.archivePath)} → {h.entryPath}
+                        </div>
+                        <div className="line-clamp-2 text-[11px] text-[var(--rr-text-muted)]">
+                          {h.snippet}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : null}
 
             {findReport ? (
               <div className="flex flex-col gap-2">

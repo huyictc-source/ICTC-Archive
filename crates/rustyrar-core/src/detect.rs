@@ -28,6 +28,9 @@ pub fn detect_by_extension(path: &Path) -> Result<ArchiveFormat, RustyRarError> 
     if name.ends_with(".tar.zst") || name.ends_with(".tzst") {
         return Ok(ArchiveFormat::TarZst);
     }
+    if name.ends_with(".tar.xz") || name.ends_with(".txz") {
+        return Ok(ArchiveFormat::TarXz);
+    }
 
     match path
         .extension()
@@ -41,6 +44,7 @@ pub fn detect_by_extension(path: &Path) -> Result<ArchiveFormat, RustyRarError> 
         Some("tar") => Ok(ArchiveFormat::Tar),
         Some("gz") => Ok(ArchiveFormat::Gz),
         Some("zst") | Some("zstd") => Ok(ArchiveFormat::Zst),
+        Some("xz") => Ok(ArchiveFormat::Xz),
         _ => Err(RustyRarError::UnsupportedFormat(
             path.display().to_string(),
         )),
@@ -98,6 +102,19 @@ fn detect_by_magic(path: &Path) -> Result<Option<ArchiveFormat>, RustyRarError> 
         return Ok(Some(ArchiveFormat::Zst));
     }
 
+    // XZ: FD 37 7A 58 5A 00 -> check extension or inner tar header
+    if buf.starts_with(&[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]) {
+        let lower = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if lower.ends_with(".tar.xz") || lower.ends_with(".txz") || xz_holds_tar(path) {
+            return Ok(Some(ArchiveFormat::TarXz));
+        }
+        return Ok(Some(ArchiveFormat::Xz));
+    }
+
     // TAR: "ustar" at offset 257
     if buf.len() >= 263 && &buf[257..262] == b"ustar" {
         return Ok(Some(ArchiveFormat::Tar));
@@ -126,6 +143,15 @@ fn zstd_holds_tar(path: &Path) -> bool {
     read_exact_prefix(&mut decoder, &mut inner) && &inner[257..262] == b"ustar"
 }
 
+fn xz_holds_tar(path: &Path) -> bool {
+    let Ok(f) = File::open(path) else {
+        return false;
+    };
+    let mut decoder = xz2::read::XzDecoder::new(f);
+    let mut inner = [0u8; 265];
+    read_exact_prefix(&mut decoder, &mut inner) && &inner[257..262] == b"ustar"
+}
+
 fn read_exact_prefix<R: Read>(reader: &mut R, buf: &mut [u8]) -> bool {
     let mut filled = 0;
     while filled < buf.len() {
@@ -145,7 +171,10 @@ pub fn archive_folder_stem(path: &Path) -> String {
         .and_then(|s| s.to_str())
         .unwrap_or("archive");
     let lower = name.to_ascii_lowercase();
-    for suffix in [".tar.gz", ".tar.zst", ".tgz", ".tzst", ".zip", ".7z", ".rar", ".tar", ".gz", ".zst"] {
+    for suffix in [
+        ".tar.gz", ".tar.zst", ".tar.xz", ".tgz", ".tzst", ".txz", ".zip", ".7z", ".rar", ".tar",
+        ".gz", ".zst", ".xz",
+    ] {
         if lower.ends_with(suffix) && name.len() > suffix.len() {
             return name[..name.len() - suffix.len()].to_owned();
         }

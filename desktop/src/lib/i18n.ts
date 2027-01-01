@@ -376,6 +376,15 @@ const MESSAGES = {
     pwCopied: "Đã chép",
     ctxOpenDirectly: "Mở trực tiếp (không giải nén)",
     previewOpenFile: "Mở tệp",
+    // v2.0.0: Auto-Repack, Content Search, Multi-Tab
+    repackPrompt: "Tệp \"{file}\" vừa được chỉnh sửa — cập nhật ngược vào \"{archive}\"?",
+    repackSaveBtn: "Lưu vào tệp nén",
+    repackSaving: "Đang cập nhật…",
+    findModeName: "Theo tên tệp",
+    findModeContent: "Trong nội dung (.docx/.txt)",
+    findContentPlaceholder: "VD: Hội thi chính luận, quyết định…",
+    findContentSummary: "Đã quét {archives} tệp ZIP ({files} tài liệu) · Tìm thấy {hits} kết quả ({ms} ms)",
+    closeTab: "Đóng thẻ",
   },
   en: {
     appName: "ICTC Archive",
@@ -748,6 +757,15 @@ const MESSAGES = {
     pwCopied: "Copied",
     ctxOpenDirectly: "Open directly",
     previewOpenFile: "Open file",
+    // v2.0.0: Auto-Repack, Content Search, Multi-Tab
+    repackPrompt: "File \"{file}\" was modified — update it inside \"{archive}\"?",
+    repackSaveBtn: "Update archive",
+    repackSaving: "Updating…",
+    findModeName: "By filename",
+    findModeContent: "Inside content (.docx/.txt)",
+    findContentPlaceholder: "e.g. quarterly report, invoice…",
+    findContentSummary: "Scanned {archives} ZIPs ({files} docs) · Found {hits} matches ({ms} ms)",
+    closeTab: "Close tab",
   },
 } as const;
 

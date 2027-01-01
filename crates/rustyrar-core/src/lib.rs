@@ -28,10 +28,10 @@ pub use password_assist::{
 pub use pro::{
     ArchiveAnalysisReport, ArchiveCompareEntry, ArchiveCompareReport, ArchiveSearchHit,
     ArchiveSearchReport, BatchExtractOptions, BatchExtractSummary, BenchmarkReport, BenchmarkRow,
-    CompareEntryStatus, ConvertOptions, DuplicateGroup, ExtensionBreakdown, FileHashes,
-    JoinSummary, LargestFileItem, SecurityFinding, SplitSummary, analyze_archive, batch_extract,
-    compare_archives, compute_file_hashes, convert_archive, find_in_archives, join_volumes,
-    run_benchmark, split_file,
+    CompareEntryStatus, ContentSearchHit, ContentSearchReport, ConvertOptions, DuplicateGroup,
+    ExtensionBreakdown, FileHashes, JoinSummary, LargestFileItem, SecurityFinding, SplitSummary,
+    analyze_archive, batch_extract, compare_archives, compute_file_hashes, convert_archive,
+    find_in_archives, join_volumes, run_benchmark, search_content_in_archives, split_file,
 };
 pub use progress::{CancelToken, ProgressEvent, ProgressTracker};
 pub use security::{normalize_archive_entry_path, sanitize_extract_path};

@@ -5,6 +5,8 @@ use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::Path;
 use tar::{Archive, Builder, EntryType};
+use xz2::read::XzDecoder;
+use xz2::write::XzEncoder;
 
 use crate::formats::{build_listing, collect_input_items, format_unix_timestamp, make_entry, matches_selection};
 use crate::model::{
@@ -24,6 +26,10 @@ pub fn list_tar(path: &Path, format: ArchiveFormat) -> Result<ArchiveListing, Ru
             let dec = zstd::stream::read::Decoder::new(BufReader::new(File::open(path)?))?;
             read_tar_entries(dec)?
         }
+        ArchiveFormat::TarXz => {
+            let dec = XzDecoder::new(BufReader::new(File::open(path)?));
+            read_tar_entries(dec)?
+        }
         ArchiveFormat::Gz => {
             let archive_size = fs::metadata(path)?.len();
             let inner_name = gzip_inner_name(path);
@@ -35,6 +41,21 @@ pub fn list_tar(path: &Path, format: ArchiveFormat) -> Result<ArchiveListing, Ru
                 None,
                 false,
                 Some("GZip".to_owned()),
+                None,
+            )?;
+            vec![e]
+        }
+        ArchiveFormat::Xz => {
+            let archive_size = fs::metadata(path)?.len();
+            let inner_name = xz_inner_name(path);
+            let e = make_entry(
+                &inner_name,
+                false,
+                archive_size,
+                Some(archive_size),
+                None,
+                false,
+                Some("XZ".to_owned()),
                 None,
             )?;
             vec![e]
@@ -128,7 +149,41 @@ pub fn create_tar_or_gz(
                 average_speed_mb_s: snap.speed_mb_s,
             })
         }
-        ArchiveFormat::Tar | ArchiveFormat::TarGz => {
+        ArchiveFormat::Xz => {
+            if inputs.len() != 1 || !inputs[0].is_file() {
+                return Err(RustyRarError::InvalidInput(
+                    "single-stream .xz requires exactly one input file (use .tar.xz for folders or multiple files)"
+                        .to_owned(),
+                ));
+            }
+            let src = &inputs[0];
+            let total = fs::metadata(src)?.len();
+            tracker.set_totals(1, total);
+            tracker.set_current_file(src.file_name().unwrap_or_default().to_string_lossy());
+
+            let out_file = BufWriter::with_capacity(1024 * 1024, File::create(output_path)?);
+            let mut encoder = XzEncoder::new(out_file, level.gzip_level().min(9));
+            let mut reader = TrackedReader::new(
+                BufReader::with_capacity(1024 * 1024, File::open(src)?),
+                tracker,
+                cancel,
+            );
+            io::copy(&mut reader, &mut encoder)?;
+            encoder.finish()?;
+            tracker.inc_files(1);
+            tracker.finish();
+
+            let snap = tracker.snapshot();
+            Ok(OperationSummary {
+                output_path: output_path.to_path_buf(),
+                format,
+                files_processed: 1,
+                bytes_processed: total,
+                elapsed_ms: snap.elapsed_ms,
+                average_speed_mb_s: snap.speed_mb_s,
+            })
+        }
+        ArchiveFormat::Tar | ArchiveFormat::TarGz | ArchiveFormat::TarXz => {
             let (items, total_bytes) = collect_input_items(inputs)?;
             let file_count = items.iter().filter(|i| !i.is_dir).count() as u64;
             tracker.set_totals(file_count, total_bytes);
@@ -136,6 +191,12 @@ pub fn create_tar_or_gz(
             let out_file = BufWriter::with_capacity(1024 * 1024, File::create(output_path)?);
             if format == ArchiveFormat::TarGz {
                 let encoder = GzEncoder::new(out_file, Compression::new(level.gzip_level()));
+                let mut builder = Builder::new(encoder);
+                write_tar_items(&mut builder, &items, tracker, cancel)?;
+                let encoder = builder.into_inner()?;
+                encoder.finish()?;
+            } else if format == ArchiveFormat::TarXz {
+                let encoder = XzEncoder::new(out_file, level.gzip_level().min(9));
                 let mut builder = Builder::new(encoder);
                 write_tar_items(&mut builder, &items, tracker, cancel)?;
                 let encoder = builder.into_inner()?;
@@ -255,6 +316,45 @@ pub fn extract_tar(
                 File::open(archive_path)?,
             ))?;
             extract_tar_stream(dec, dest_dir, format, selected, overwrite, tracker, cancel)
+        }
+        ArchiveFormat::TarXz => {
+            let dec = XzDecoder::new(BufReader::with_capacity(
+                1024 * 1024,
+                File::open(archive_path)?,
+            ));
+            extract_tar_stream(dec, dest_dir, format, selected, overwrite, tracker, cancel)
+        }
+        ArchiveFormat::Xz => {
+            let out_name = xz_inner_name(archive_path);
+            let target = sanitize_extract_path(dest_dir, &out_name)?;
+            if target.exists() && !overwrite {
+                return Err(RustyRarError::AlreadyExists(target.display().to_string()));
+            }
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            tracker.set_totals(1, fs::metadata(archive_path)?.len());
+            tracker.set_current_file(&out_name);
+            let mut decoder =
+                XzDecoder::new(BufReader::with_capacity(1024 * 1024, File::open(archive_path)?));
+            let mut out = TrackedWriter::new(
+                BufWriter::with_capacity(1024 * 1024, File::create(&target)?),
+                tracker,
+                cancel,
+            );
+            io::copy(&mut decoder, &mut out)?;
+            out.flush()?;
+            tracker.inc_files(1);
+            tracker.finish();
+            let snap = tracker.snapshot();
+            Ok(OperationSummary {
+                output_path: dest_dir.to_path_buf(),
+                format,
+                files_processed: 1,
+                bytes_processed: snap.bytes_done,
+                elapsed_ms: snap.elapsed_ms,
+                average_speed_mb_s: snap.speed_mb_s,
+            })
         }
         _ => Err(RustyRarError::UnsupportedFormat(
             archive_path.display().to_string(),
@@ -378,6 +478,25 @@ pub fn test_tar(
             let dec = zstd::stream::read::Decoder::new(BufReader::new(File::open(archive_path)?))?;
             test_tar_stream(dec, archive_path, format, tracker, cancel)
         }
+        ArchiveFormat::TarXz => {
+            let dec = XzDecoder::new(BufReader::new(File::open(archive_path)?));
+            test_tar_stream(dec, archive_path, format, tracker, cancel)
+        }
+        ArchiveFormat::Xz => {
+            let mut dec = XzDecoder::new(BufReader::new(File::open(archive_path)?));
+            let mut sink = TrackedWriter::new(io::sink(), tracker, cancel);
+            let bytes = io::copy(&mut dec, &mut sink)?;
+            tracker.inc_files(1);
+            tracker.finish();
+            Ok(TestSummary {
+                archive_path: archive_path.to_path_buf(),
+                format,
+                files_tested: 1,
+                bytes_verified: bytes,
+                elapsed_ms: tracker.elapsed().as_millis() as u64,
+                ok: true,
+            })
+        }
         _ => Err(RustyRarError::UnsupportedFormat(
             archive_path.display().to_string(),
         )),
@@ -445,6 +564,17 @@ pub fn preview_tar_or_gz(
             let dec = zstd::stream::read::Decoder::new(BufReader::new(File::open(archive_path)?))?;
             read_tar_entry_preview(dec, entry_path, max_bytes)
         }
+        ArchiveFormat::TarXz => {
+            let dec = XzDecoder::new(BufReader::new(File::open(archive_path)?));
+            read_tar_entry_preview(dec, entry_path, max_bytes)
+        }
+        ArchiveFormat::Xz => {
+            let dec = XzDecoder::new(BufReader::new(File::open(archive_path)?));
+            let mut buf = Vec::new();
+            dec.take((max_bytes + 1) as u64).read_to_end(&mut buf)?;
+            let total = buf.len() as u64;
+            Ok(build_preview(entry_path, &buf, total))
+        }
         _ => Err(RustyRarError::UnsupportedFormat(
             archive_path.display().to_string(),
         )),
@@ -479,6 +609,18 @@ fn gzip_inner_name(path: &Path) -> String {
         .and_then(|s| s.to_str())
         .unwrap_or("output");
     if let Some(stripped) = name.strip_suffix(".gz") {
+        stripped.to_owned()
+    } else {
+        format!("{name}.out")
+    }
+}
+
+fn xz_inner_name(path: &Path) -> String {
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("output");
+    if let Some(stripped) = name.strip_suffix(".xz") {
         stripped.to_owned()
     } else {
         format!("{name}.out")

@@ -1,7 +1,10 @@
 use serde::Serialize;
-use std::io::{BufRead, BufReader};
+use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::time::{Duration, Instant};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -12,6 +15,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const REPO_API_LATEST: &str = "https://api.github.com/repos/huyictc-source/ICTC-Archive/releases/latest";
 const ALLOWED_DOWNLOAD_PREFIX: &str = "https://github.com/huyictc-source/ICTC-Archive/";
 const RELEASES_PAGE_URL: &str = "https://github.com/huyictc-source/ICTC-Archive/releases";
+const USER_AGENT: &str = "ICTC-Archive/2.0";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,29 +83,26 @@ pub fn parse_sha256_for_file(sums_text: &str, filename: &str) -> Option<String> 
     None
 }
 
-#[cfg(windows)]
+fn http_agent(timeout_secs: u64) -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout(Duration::from_secs(timeout_secs))
+        .user_agent(USER_AGENT)
+        .build()
+}
+
 pub fn check_for_update() -> Result<UpdateInfo, String> {
-    let ps_script = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); \
-         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; \
-         $ProgressPreference='SilentlyContinue'; \
-         $r=Invoke-WebRequest -Uri $env:ICTC_UPD_API -Headers @{'User-Agent'='ICTC-Archive';'Accept'='application/vnd.github+json'} -UseBasicParsing -TimeoutSec 12; \
-         $txt = if ($r.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }; \
-         [Console]::Out.Write($txt)";
+    let agent = http_agent(15);
+    let resp = agent
+        .get(REPO_API_LATEST)
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| format!("update check failed: {e}"))?;
 
-    let out = Command::new("powershell.exe")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script])
-        .env("ICTC_UPD_API", REPO_API_LATEST)
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("failed to launch update check: {e}"))?;
-
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("update check failed: {}", stderr.trim()));
-    }
-
-    let raw = String::from_utf8_lossy(&out.stdout);
-    let trimmed = raw.trim().trim_start_matches('\u{feff}');
+    let body = resp
+        .into_string()
+        .map_err(|e| format!("failed reading update metadata: {e}"))?;
+    let trimmed = body.trim().trim_start_matches('\u{feff}');
     let json: serde_json::Value =
         serde_json::from_str(trimmed).map_err(|e| format!("invalid release metadata: {e}"))?;
 
@@ -153,21 +154,6 @@ pub fn check_for_update() -> Result<UpdateInfo, String> {
     })
 }
 
-#[cfg(not(windows))]
-pub fn check_for_update() -> Result<UpdateInfo, String> {
-    Ok(UpdateInfo {
-        current_version: current_version().to_owned(),
-        latest_version: current_version().to_owned(),
-        update_available: false,
-        release_url: RELEASES_PAGE_URL.to_owned(),
-        notes: String::new(),
-        installer_url: None,
-        installer_name: None,
-        installer_size: None,
-        published_at: None,
-    })
-}
-
 #[cfg(windows)]
 fn fetch_expected_sha256(installer_url: &str, safe_name: &str) -> Result<String, String> {
     let base = installer_url
@@ -178,22 +164,19 @@ fn fetch_expected_sha256(installer_url: &str, safe_name: &str) -> Result<String,
     if !sums_url.starts_with(ALLOWED_DOWNLOAD_PREFIX) {
         return Err("refusing to fetch checksums from untrusted URL".to_owned());
     }
-    let ps_script = "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); \
-         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; \
-         $ProgressPreference='SilentlyContinue'; \
-         $r=Invoke-WebRequest -Uri $env:ICTC_UPD_SUMS -Headers @{'User-Agent'='ICTC-Archive'} -UseBasicParsing -TimeoutSec 15; \
-         $txt = if ($r.Content -is [byte[]]) { [System.Text.Encoding]::UTF8.GetString($r.Content) } else { [string]$r.Content }; \
-         [Console]::Out.Write($txt)";
-    let out = Command::new("powershell.exe")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script])
-        .env("ICTC_UPD_SUMS", &sums_url)
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("failed to fetch SHA256SUMS.txt: {e}"))?;
-    if !out.status.success() {
-        return Err("could not download SHA256SUMS.txt for update verification".to_owned());
-    }
-    let content = String::from_utf8_lossy(&out.stdout);
+    let agent = http_agent(20);
+    let resp = agent
+        .get(&sums_url)
+        .call()
+        .map_err(|e| format!("could not download SHA256SUMS.txt: {e}"))?;
+
+    // Read raw bytes so Content-Type: application/octet-stream is always decoded safely as UTF-8
+    let mut raw = Vec::new();
+    resp.into_reader()
+        .take(64 * 1024)
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("failed reading SHA256SUMS.txt: {e}"))?;
+    let content = String::from_utf8_lossy(&raw);
     parse_sha256_for_file(&content, safe_name)
         .ok_or_else(|| format!("SHA-256 entry for {safe_name} missing in SHA256SUMS.txt"))
 }
@@ -224,118 +207,82 @@ where
         speed_mb_s: 0.0,
     });
 
-    // Fail-closed: require a valid SHA-256 checksum before proceeding.
+    // Fail-closed: require a valid SHA-256 checksum before downloading installer.
     let expected_sha = fetch_expected_sha256(installer_url, &safe_name)?;
 
     let temp_path = std::env::temp_dir().join(&safe_name);
     let temp_str = temp_path.to_string_lossy().into_owned();
 
-    // Stream download with .NET HttpClient using env vars (zero shell-quoting injection risk)
-    let dl_script = "$ErrorActionPreference='Stop'; \
-         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; \
-         Add-Type -AssemblyName System.Net.Http; \
-         $handler = New-Object System.Net.Http.HttpClientHandler; \
-         $handler.AllowAutoRedirect = $true; \
-         $client = New-Object System.Net.Http.HttpClient($handler); \
-         $client.Timeout = [TimeSpan]::FromSeconds(300); \
-         $client.DefaultRequestHeaders.UserAgent.ParseAdd('ICTC-Archive/1.4'); \
-         $resp = $client.GetAsync($env:ICTC_UPD_URL, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult(); \
-         $resp.EnsureSuccessStatusCode() | Out-Null; \
-         $total = if ($resp.Content.Headers.ContentLength) { [int64]$resp.Content.Headers.ContentLength } else { 0 }; \
-         $inStream = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult(); \
-         $outStream = [System.IO.File]::Create($env:ICTC_UPD_TMP); \
-         $buf = New-Object byte[] 65536; \
-         $done = [int64]0; \
-         $sw = [System.Diagnostics.Stopwatch]::StartNew(); \
-         $lastEmit = [int64]0; \
-         try { \
-           while (($n = $inStream.Read($buf, 0, $buf.Length)) -gt 0) { \
-             $outStream.Write($buf, 0, $n); \
-             $done += $n; \
-             $ms = $sw.ElapsedMilliseconds; \
-             if ($ms - $lastEmit -ge 120) { \
-               $spd = if ($ms -gt 0) { ($done / 1048576.0) / ($ms / 1000.0) } else { 0.0 }; \
-               [Console]::Out.WriteLine(('PROGRESS|' + $done + '|' + $total + '|' + $spd.ToString('F2', [System.Globalization.CultureInfo]::InvariantCulture))); \
-               [Console]::Out.Flush(); \
-               $lastEmit = $ms; \
-             } \
-           } \
-           $ms = [Math]::Max(1, $sw.ElapsedMilliseconds); \
-           $spd = ($done / 1048576.0) / ($ms / 1000.0); \
-           [Console]::Out.WriteLine(('PROGRESS|' + $done + '|' + $total + '|' + $spd.ToString('F2', [System.Globalization.CultureInfo]::InvariantCulture))); \
-           [Console]::Out.Flush(); \
-         } finally { \
-           $outStream.Dispose(); \
-           $inStream.Dispose(); \
-           $resp.Dispose(); \
-           $client.Dispose(); \
-         }";
+    // Pure-Rust streaming download + simultaneous SHA-256 hashing (zero PowerShell for HTTP!)
+    let agent = http_agent(300);
+    let resp = agent
+        .get(installer_url)
+        .call()
+        .map_err(|e| format!("update download failed: {e}"))?;
+    let total = resp
+        .header("Content-Length")
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
 
-    let mut child = Command::new("powershell.exe")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", dl_script])
-        .env("ICTC_UPD_URL", installer_url)
-        .env("ICTC_UPD_TMP", &temp_str)
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("failed to start update download: {e}"))?;
+    let mut reader = resp.into_reader();
+    let mut out_file =
+        File::create(&temp_path).map_err(|e| format!("failed creating temp installer: {e}"))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    let mut done = 0u64;
+    let started = Instant::now();
+    let mut last_emit = Instant::now();
 
-    let mut last_done = 0u64;
-    let mut last_total = 0u64;
-    if let Some(stdout) = child.stdout.take() {
-        let reader = BufReader::new(stdout);
-        for line in reader.lines().map_while(Result::ok) {
-            if let Some(rest) = line.strip_prefix("PROGRESS|") {
-                let mut parts = rest.split('|');
-                let done = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-                let total = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-                let speed = parts.next().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-                last_done = done;
-                last_total = total;
-                let percent = if total > 0 {
-                    ((done as f64 / total as f64) * 100.0).clamp(0.0, 100.0)
-                } else {
-                    0.0
-                };
-                on_progress(UpdateProgressEvent {
-                    stage: "downloading".to_owned(),
-                    bytes_done: done,
-                    bytes_total: total,
-                    percent,
-                    speed_mb_s: speed,
-                });
-            }
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| format!("error downloading update: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        if let Err(e) = out_file.write_all(&buf[..n]) {
+            drop(out_file);
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(format!("error writing temp installer: {e}"));
+        }
+        hasher.update(&buf[..n]);
+        done = done.saturating_add(n as u64);
+
+        if last_emit.elapsed() >= Duration::from_millis(120) {
+            let secs = started.elapsed().as_secs_f64().max(0.001);
+            let speed = (done as f64 / (1024.0 * 1024.0)) / secs;
+            let percent = if total > 0 {
+                ((done as f64 / total as f64) * 100.0).clamp(0.0, 100.0)
+            } else {
+                0.0
+            };
+            on_progress(UpdateProgressEvent {
+                stage: "downloading".to_owned(),
+                bytes_done: done,
+                bytes_total: total,
+                percent,
+                speed_mb_s: speed,
+            });
+            last_emit = Instant::now();
         }
     }
+    let _ = out_file.flush();
+    drop(out_file);
 
-    let status = child
-        .wait_with_output()
-        .map_err(|e| format!("failed waiting for download: {e}"))?;
-
-    if !status.status.success() || !temp_path.exists() {
-        let _ = std::fs::remove_file(&temp_path);
-        let stderr = String::from_utf8_lossy(&status.stderr);
-        return Err(format!("update download failed: {}", stderr.trim()));
-    }
-
-    // Strict fail-closed SHA-256 verification
     on_progress(UpdateProgressEvent {
         stage: "verifying".to_owned(),
-        bytes_done: last_done,
-        bytes_total: last_total.max(last_done),
+        bytes_done: done,
+        bytes_total: total.max(done),
         percent: 100.0,
         speed_mb_s: 0.0,
     });
 
-    let hash_script = "(Get-FileHash -LiteralPath $env:ICTC_UPD_TMP -Algorithm SHA256).Hash.ToLowerInvariant()";
-    let h_out = Command::new("powershell.exe")
-        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", hash_script])
-        .env("ICTC_UPD_TMP", &temp_str)
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("failed to verify update checksum: {e}"))?;
-    let actual = String::from_utf8_lossy(&h_out.stdout).trim().to_ascii_lowercase();
+    // Strict fail-closed SHA-256 verification computed in pure Rust
+    let actual: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     if actual != expected_sha {
         let _ = std::fs::remove_file(&temp_path);
         return Err(format!(
@@ -345,14 +292,13 @@ where
 
     on_progress(UpdateProgressEvent {
         stage: "installing".to_owned(),
-        bytes_done: last_done,
-        bytes_total: last_total.max(last_done),
+        bytes_done: done,
+        bytes_total: total.max(done),
         percent: 100.0,
         speed_mb_s: 0.0,
     });
 
     // Prefer relaunching the newly installed binary in %LOCALAPPDATA%\Programs\ICTC Archive
-    // so updating from a portable copy does not relaunch the old executable.
     let installed_exe = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .map(|p| p.join("Programs").join("ICTC Archive").join("ictc-archive.exe"))
@@ -403,24 +349,22 @@ mod tests {
 
     #[test]
     fn semver_comparison_works() {
-        assert!(is_newer("1.4.0", "1.3.2"));
+        assert!(is_newer("2.0.0", "1.5.2"));
         assert!(is_newer("v2.0.0", "1.9.9"));
-        assert!(!is_newer("1.4.0", "1.4.0"));
-        assert!(!is_newer("1.3.2", "1.4.0"));
+        assert!(!is_newer("2.0.0", "2.0.0"));
+        assert!(!is_newer("1.5.2", "2.0.0"));
     }
 
     #[test]
-    fn sha256_sum_parsing_works() {
-        let sample = "\
-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ICTC-Archive-v1.4.0-windows-x64-setup.exe
-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *ICTC-Archive-v1.4.0-windows-x64.zip
-";
+    fn sha256_sum_parsing_handles_bom_and_star() {
+        let sample = "\u{feff}e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ICTC-Archive-v2.0.0-windows-x64-setup.exe\n\
+0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef *ICTC-Archive-v2.0.0-windows-x64.zip\n";
         assert_eq!(
-            parse_sha256_for_file(sample, "ICTC-Archive-v1.4.0-windows-x64-setup.exe").as_deref(),
+            parse_sha256_for_file(sample, "ICTC-Archive-v2.0.0-windows-x64-setup.exe").as_deref(),
             Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
         );
         assert_eq!(
-            parse_sha256_for_file(sample, "ICTC-Archive-v1.4.0-windows-x64.zip").as_deref(),
+            parse_sha256_for_file(sample, "ICTC-Archive-v2.0.0-windows-x64.zip").as_deref(),
             Some("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
         );
         assert_eq!(parse_sha256_for_file(sample, "missing.exe"), None);

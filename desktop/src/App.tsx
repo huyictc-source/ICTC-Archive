@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TooltipProvider } from "@/components/ui/primitives";
 import { TitleBar } from "@/components/TitleBar";
 import { Sidebar, type EntryFilterKind } from "@/components/Sidebar";
@@ -12,16 +12,24 @@ import {
 } from "@/components/ArchiveTable";
 import { PreviewPane } from "@/components/PreviewPane";
 import { OperationCenter, type ActiveJobMeta } from "@/components/OperationCenter";
-import { MessageSquareText } from "lucide-react";
+import { FileArchive, MessageSquareText, Save, X } from "lucide-react";
 import {
   CreateArchiveDialog,
   ExtractDialog,
   ZipCommentDialog,
 } from "@/components/Dialogs";
-import { ProToolsDialog } from "@/components/ProToolsDialog";
-import { SettingsModal } from "@/components/SettingsModal";
-import { SmartPasswordDialog } from "@/components/SmartPasswordDialog";
-import { UpdateModal } from "@/components/UpdateModal";
+const ProToolsDialog = lazy(() =>
+  import("@/components/ProToolsDialog").then((m) => ({ default: m.ProToolsDialog })),
+);
+const SettingsModal = lazy(() =>
+  import("@/components/SettingsModal").then((m) => ({ default: m.SettingsModal })),
+);
+const SmartPasswordDialog = lazy(() =>
+  import("@/components/SmartPasswordDialog").then((m) => ({ default: m.SmartPasswordDialog })),
+);
+const UpdateModal = lazy(() =>
+  import("@/components/UpdateModal").then((m) => ({ default: m.UpdateModal })),
+);
 import {
   addToZip,
   cancelJob,
@@ -38,6 +46,7 @@ import {
   nativeStartDragOut,
   onJobFinished,
   onJobProgress,
+  onOpenedFileModified,
   onUpdateProgress,
   onWindowFileDrop,
   openArchiveEntryDirectly,
@@ -67,6 +76,7 @@ import type {
   DiskItem,
   ExtractTarget,
   JobFinishedPayload,
+  OpenedFileModifiedEvent,
   PreviewContent,
   ProgressEvent,
   QuickPlace,
@@ -172,6 +182,9 @@ export function App() {
   const [proToolsOpen, setProToolsOpen] = useState(false);
   const [commentDialogOpen, setCommentDialogOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [openTabs, setOpenTabs] = useState<string[]>([]);
+  const [pendingRepack, setPendingRepack] = useState<OpenedFileModifiedEvent | null>(null);
+  const [repacking, setRepacking] = useState(false);
   const openAfterExtractRef = useRef<boolean>(false);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(() => {
     return localStorage.getItem(AUTO_UPDATE_STORAGE_KEY) !== "false";
@@ -877,6 +890,26 @@ export function App() {
 
   const canUp = listing ? archiveSubPath.length > 0 : Boolean(diskPath && dirname(diskPath) !== diskPath);
 
+  // Track open archive tabs for instant multi-archive switching
+  useEffect(() => {
+    const p = listing?.archivePath;
+    if (!p) return;
+    setOpenTabs((prev) => (prev.includes(p) ? prev : [...prev.slice(-7), p]));
+  }, [listing?.archivePath]);
+
+  // Listen for Auto-Repack notifications when a directly-opened ZIP file is saved
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    void onOpenedFileModified((ev) => {
+      setPendingRepack(ev);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
   if (standaloneMode) {
     return (
       <TooltipProvider>
@@ -906,28 +939,30 @@ export function App() {
             void setWindowMode(false);
           }}
         />
-        <SmartPasswordDialog
-          open={passwordPromptOpen}
-          archivePath={pendingPasswordTarget?.path ?? ""}
-          archiveName={pendingPasswordTarget ? basename(pendingPasswordTarget.path) : "archive"}
-          errorMessage={passwordPromptErr}
-          savedPasswords={savedPasswords}
-          onSavePasswordToVault={addSavedPassword}
-          onOpenChange={setPasswordPromptOpen}
-          onSubmit={async (pw) => {
-            setPasswordPromptOpen(false);
-            if (!pendingPasswordTarget) return;
-            const targetArchive = pendingPasswordTarget.path;
-            const action = pendingPasswordTarget.action;
-            if (action === "extract_folder") {
-              void runExtract({ mode: "to_folder" }, true, pw, undefined, targetArchive);
-            } else if (action === "extract_here") {
-              void runExtract({ mode: "here" }, true, pw, undefined, targetArchive);
-            } else {
-              await openArchive(targetArchive, pw);
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <SmartPasswordDialog
+            open={passwordPromptOpen}
+            archivePath={pendingPasswordTarget?.path ?? ""}
+            archiveName={pendingPasswordTarget ? basename(pendingPasswordTarget.path) : "archive"}
+            errorMessage={passwordPromptErr}
+            savedPasswords={savedPasswords}
+            onSavePasswordToVault={addSavedPassword}
+            onOpenChange={setPasswordPromptOpen}
+            onSubmit={async (pw) => {
+              setPasswordPromptOpen(false);
+              if (!pendingPasswordTarget) return;
+              const targetArchive = pendingPasswordTarget.path;
+              const action = pendingPasswordTarget.action;
+              if (action === "extract_folder") {
+                void runExtract({ mode: "to_folder" }, true, pw, undefined, targetArchive);
+              } else if (action === "extract_here") {
+                void runExtract({ mode: "here" }, true, pw, undefined, targetArchive);
+              } else {
+                await openArchive(targetArchive, pw);
+              }
+            }}
+          />
+        </Suspense>
       </TooltipProvider>
     );
   }
@@ -1036,7 +1071,102 @@ export function App() {
               busy={activeJobId !== null}
             />
 
+            {openTabs.length >= 2 ? (
+              <div className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--rr-line)] bg-[var(--rr-wash)] px-2">
+                {openTabs.map((tabPath) => {
+                  const active = listing?.archivePath === tabPath;
+                  return (
+                    <div
+                      key={tabPath}
+                      className={`group flex max-w-[200px] shrink-0 items-center gap-1.5 rounded-[var(--rr-r-4)] border px-2 py-0.5 text-[12px] transition-colors ${
+                        active
+                          ? "border-[var(--rr-line-strong)] bg-[var(--rr-paper)] font-medium text-foreground"
+                          : "border-transparent text-[var(--rr-text-muted)] hover:bg-[var(--rr-paper)]/60 hover:text-foreground"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => void openArchive(tabPath)}
+                        className="flex min-w-0 items-center gap-1.5 cursor-pointer"
+                        title={tabPath}
+                      >
+                        <FileArchive className="size-3 shrink-0 text-[var(--rr-signal)]" />
+                        <span className="truncate">{basename(tabPath)}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("closeTab")}
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          setOpenTabs((prev) => {
+                            const next = prev.filter((p) => p !== tabPath);
+                            if (active && next.length > 0) {
+                              void openArchive(next[next.length - 1]);
+                            }
+                            return next;
+                          });
+                        }}
+                        className="shrink-0 cursor-pointer rounded p-0.5 opacity-60 hover:bg-[var(--rr-wash-strong)] hover:opacity-100"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+
             {listing ? <ArchiveStatsStrip listing={listing} /> : null}
+
+            {pendingRepack ? (
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--rr-signal)]/30 bg-[var(--rr-signal-wash)] px-3 py-1.5 text-[12px] text-foreground">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Save className="size-3.5 shrink-0 text-[var(--rr-signal)]" />
+                  <span className="truncate">
+                    {t("repackPrompt", {
+                      file: pendingRepack.fileName,
+                      archive: basename(pendingRepack.archivePath),
+                    })}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={repacking}
+                    onClick={async () => {
+                      setRepacking(true);
+                      try {
+                        await addToZip(
+                          pendingRepack.archivePath,
+                          [pendingRepack.tempPath],
+                          "normal",
+                          "deflate",
+                          archivePassword,
+                        );
+                        if (listing?.archivePath === pendingRepack.archivePath) {
+                          await openArchive(pendingRepack.archivePath, archivePassword, false);
+                        }
+                        setPendingRepack(null);
+                      } catch (err) {
+                        setBannerError(String((err as { message?: string })?.message ?? err));
+                      } finally {
+                        setRepacking(false);
+                      }
+                    }}
+                    className="cursor-pointer rounded-[var(--rr-r-4)] bg-[var(--rr-signal)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--rr-on-signal)] hover:bg-[var(--rr-signal-hover)] disabled:opacity-50"
+                  >
+                    {repacking ? t("repackSaving") : t("repackSaveBtn")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingRepack(null)}
+                    className="cursor-pointer text-[11px] font-medium text-[var(--rr-text-muted)] hover:text-foreground"
+                  >
+                    {t("dismiss")}
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             {listing?.comment ? (
               <div className="flex items-start justify-between gap-2 border-b border-[var(--rr-line)] bg-[var(--rr-wash)] px-3 py-1.5 text-[12px] text-[var(--rr-text-muted)]">
@@ -1297,107 +1427,141 @@ export function App() {
           />
         ) : null}
 
-        <SmartPasswordDialog
-          open={passwordPromptOpen}
-          archivePath={pendingPasswordTarget?.path ?? ""}
-          archiveName={pendingPasswordTarget ? basename(pendingPasswordTarget.path) : "archive"}
-          errorMessage={passwordPromptErr}
-          savedPasswords={savedPasswords}
-          onSavePasswordToVault={addSavedPassword}
-          onOpenChange={setPasswordPromptOpen}
-          onSubmit={async (pw) => {
-            setPasswordPromptOpen(false);
-            if (!pendingPasswordTarget) return;
-            const targetArchive = pendingPasswordTarget.path;
-            const action = pendingPasswordTarget.action;
-            const unlocked = await openArchive(targetArchive, pw);
-            if (!unlocked) return;
-            if (action === "extract_folder") {
-              void runExtract({ mode: "to_folder" }, true, pw, undefined, targetArchive);
-            } else if (action === "extract_here") {
-              void runExtract({ mode: "here" }, true, pw, undefined, targetArchive);
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          {passwordPromptOpen ? (
+            <SmartPasswordDialog
+              open={passwordPromptOpen}
+              archivePath={pendingPasswordTarget?.path ?? ""}
+              archiveName={pendingPasswordTarget ? basename(pendingPasswordTarget.path) : "archive"}
+              errorMessage={passwordPromptErr}
+              savedPasswords={savedPasswords}
+              onSavePasswordToVault={addSavedPassword}
+              onOpenChange={setPasswordPromptOpen}
+              onSubmit={async (pw) => {
+                setPasswordPromptOpen(false);
+                if (!pendingPasswordTarget) return;
+                const targetArchive = pendingPasswordTarget.path;
+                const action = pendingPasswordTarget.action;
+                const unlocked = await openArchive(targetArchive, pw);
+                if (!unlocked) return;
+                if (action === "extract_folder") {
+                  void runExtract({ mode: "to_folder" }, true, pw, undefined, targetArchive);
+                } else if (action === "extract_here") {
+                  void runExtract({ mode: "here" }, true, pw, undefined, targetArchive);
+                }
+              }}
+            />
+          ) : null}
 
-        <SettingsModal
-          open={settingsOpen}
-          onOpenChange={setSettingsOpen}
-          theme={theme}
-          onThemeChange={setTheme}
-          density={density}
-          onDensityChange={setDensity}
-          contextMenuStatus={contextMenuStatus}
-          onToggleContextMenu={async (enable) => {
-            const next = await setContextMenuEnabled(enable);
-            setContextMenuStatus(next);
-          }}
-          savedPasswords={savedPasswords}
-          onAddSavedPassword={addSavedPassword}
-          onRemoveSavedPassword={removeSavedPassword}
-          onClearSavedPasswords={clearSavedPasswords}
-          appVersion={appVersion}
-          updateInfo={updateInfo}
-          checkingUpdate={checkingUpdate}
-          installingUpdate={installingUpdate}
-          updateError={updateError}
-          autoCheckUpdates={autoCheckUpdates}
-          onAutoCheckUpdatesChange={(enabled) => {
-            setAutoCheckUpdates(enabled);
-            localStorage.setItem(AUTO_UPDATE_STORAGE_KEY, String(enabled));
-          }}
-          onCheckUpdate={async () => {
-            setCheckingUpdate(true);
-            setUpdateError(null);
-            try {
-              const info = await checkForUpdateGuarded({ force: true });
-              setUpdateInfo(info);
-              if (info.updateAvailable) {
+          {settingsOpen ? (
+            <SettingsModal
+              open={settingsOpen}
+              onOpenChange={setSettingsOpen}
+              theme={theme}
+              onThemeChange={setTheme}
+              density={density}
+              onDensityChange={setDensity}
+              contextMenuStatus={contextMenuStatus}
+              onToggleContextMenu={async (enable) => {
+                const next = await setContextMenuEnabled(enable);
+                setContextMenuStatus(next);
+              }}
+              savedPasswords={savedPasswords}
+              onAddSavedPassword={addSavedPassword}
+              onRemoveSavedPassword={removeSavedPassword}
+              onClearSavedPasswords={clearSavedPasswords}
+              appVersion={appVersion}
+              updateInfo={updateInfo}
+              checkingUpdate={checkingUpdate}
+              installingUpdate={installingUpdate}
+              updateError={updateError}
+              autoCheckUpdates={autoCheckUpdates}
+              onAutoCheckUpdatesChange={(enabled) => {
+                setAutoCheckUpdates(enabled);
+                localStorage.setItem(AUTO_UPDATE_STORAGE_KEY, String(enabled));
+              }}
+              onCheckUpdate={async () => {
+                setCheckingUpdate(true);
+                setUpdateError(null);
+                try {
+                  const info = await checkForUpdateGuarded({ force: true });
+                  setUpdateInfo(info);
+                  if (info.updateAvailable) {
+                    setUpdateModalOpen(true);
+                  }
+                } catch (err) {
+                  setUpdateError(String((err as { message?: string })?.message ?? err));
+                } finally {
+                  setCheckingUpdate(false);
+                }
+              }}
+              onInstallUpdate={async () => {
+                if (!updateInfo?.installerUrl || !updateInfo.installerName) return;
+                setInstallingUpdate(true);
+                setUpdateError(null);
+                setUpdateProgress(null);
                 setUpdateModalOpen(true);
-              }
-            } catch (err) {
-              setUpdateError(String((err as { message?: string })?.message ?? err));
-            } finally {
-              setCheckingUpdate(false);
-            }
-          }}
-          onInstallUpdate={async () => {
-            if (!updateInfo?.installerUrl || !updateInfo.installerName) return;
-            setInstallingUpdate(true);
-            setUpdateError(null);
-            setUpdateProgress(null);
-            setUpdateModalOpen(true);
-            try {
-              await installUpdate(updateInfo.installerUrl, updateInfo.installerName);
-            } catch (err) {
-              setUpdateError(String((err as { message?: string })?.message ?? err));
-              setInstallingUpdate(false);
-            }
-          }}
-        />
+                try {
+                  await installUpdate(updateInfo.installerUrl, updateInfo.installerName);
+                } catch (err) {
+                  setUpdateError(String((err as { message?: string })?.message ?? err));
+                  setInstallingUpdate(false);
+                }
+              }}
+            />
+          ) : null}
 
-        <ProToolsDialog
-          open={proToolsOpen}
-          activeArchivePath={listing?.archivePath ?? null}
-          activeDiskPath={diskPath}
-          onOpenChange={setProToolsOpen}
-          onOpenArchiveFromSearch={(archivePath) => {
-            void openArchive(archivePath);
-          }}
-          onStartConvert={async (opts) => {
-            setLastOutcome(null);
-            setBannerError(null);
-            pendingActionRef.current = "open_created";
-            setJobInBackground(false);
-            setActiveJobMeta({
-              operation: "create",
-              sourcePath: opts.outputPath,
-              destinationLabel: `Convert → ${opts.targetFormat.toUpperCase()}`,
-            });
-            const jobId = await startConvert(opts);
-            setActiveJobId(jobId);
-          }}
-        />
+          {proToolsOpen ? (
+            <ProToolsDialog
+              open={proToolsOpen}
+              activeArchivePath={listing?.archivePath ?? null}
+              activeDiskPath={diskPath}
+              onOpenChange={setProToolsOpen}
+              onOpenArchiveFromSearch={(archivePath) => {
+                void openArchive(archivePath);
+              }}
+              onStartConvert={async (opts) => {
+                setLastOutcome(null);
+                setBannerError(null);
+                pendingActionRef.current = "open_created";
+                setJobInBackground(false);
+                setActiveJobMeta({
+                  operation: "create",
+                  sourcePath: opts.outputPath,
+                  destinationLabel: `Convert → ${opts.targetFormat.toUpperCase()}`,
+                });
+                const jobId = await startConvert(opts);
+                setActiveJobId(jobId);
+              }}
+            />
+          ) : null}
+
+          {updateModalOpen ? (
+            <UpdateModal
+              open={updateModalOpen}
+              onOpenChange={setUpdateModalOpen}
+              updateInfo={updateInfo}
+              installing={installingUpdate}
+              progress={updateProgress}
+              error={updateError}
+              onInstallNow={async () => {
+                if (!updateInfo?.installerUrl || !updateInfo.installerName) return;
+                setInstallingUpdate(true);
+                setUpdateError(null);
+                setUpdateProgress(null);
+                try {
+                  await installUpdate(updateInfo.installerUrl, updateInfo.installerName);
+                } catch (err) {
+                  setUpdateError(String((err as { message?: string })?.message ?? err));
+                  setInstallingUpdate(false);
+                }
+              }}
+              onSkipVersion={(ver) => {
+                localStorage.setItem(SKIPPED_VERSION_STORAGE_KEY, ver);
+              }}
+            />
+          ) : null}
+        </Suspense>
 
         {listing && listing.format === "zip" ? (
           <ZipCommentDialog
@@ -1414,30 +1578,6 @@ export function App() {
             }}
           />
         ) : null}
-
-        <UpdateModal
-          open={updateModalOpen}
-          onOpenChange={setUpdateModalOpen}
-          updateInfo={updateInfo}
-          installing={installingUpdate}
-          progress={updateProgress}
-          error={updateError}
-          onInstallNow={async () => {
-            if (!updateInfo?.installerUrl || !updateInfo.installerName) return;
-            setInstallingUpdate(true);
-            setUpdateError(null);
-            setUpdateProgress(null);
-            try {
-              await installUpdate(updateInfo.installerUrl, updateInfo.installerName);
-            } catch (err) {
-              setUpdateError(String((err as { message?: string })?.message ?? err));
-              setInstallingUpdate(false);
-            }
-          }}
-          onSkipVersion={(ver) => {
-            localStorage.setItem(SKIPPED_VERSION_STORAGE_KEY, ver);
-          }}
-        />
       </div>
     </TooltipProvider>
   );

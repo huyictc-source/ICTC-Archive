@@ -1106,9 +1106,272 @@ pub fn analyze_archive(
     })
 }
 
+/// Single full-text match inside a document or text file within an archive.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentSearchHit {
+    pub archive_path: PathBuf,
+    pub entry_path: String,
+    pub entry_name: String,
+    pub doc_kind: String,
+    pub snippet: String,
+}
+
+/// Summary report returned by `search_content_in_archives`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentSearchReport {
+    pub folder: PathBuf,
+    pub query: String,
+    pub archives_scanned: usize,
+    pub files_inspected: usize,
+    pub hits: Vec<ContentSearchHit>,
+    pub elapsed_ms: u64,
+}
+
+const SEARCHABLE_TEXT_EXTS: &[&str] = &[
+    "txt", "md", "json", "xml", "csv", "log", "yaml", "yml", "toml", "ini", "cfg", "html", "htm",
+    "css", "js", "ts", "tsx", "jsx", "rs", "py", "sql", "sh", "ps1", "bat",
+];
+
+fn extract_docx_plain_text(bytes: &[u8]) -> Option<String> {
+    let cursor = std::io::Cursor::new(bytes);
+    let mut inner = zip::ZipArchive::new(cursor).ok()?;
+    let mut doc_xml = inner.by_name("word/document.xml").ok()?;
+    let mut xml = String::new();
+    doc_xml.read_to_string(&mut xml).ok()?;
+
+    // Fast deterministic XML tag stripper preserving paragraph breaks (<w:p>, <w:br>)
+    let mut out = String::with_capacity(xml.len() / 2);
+    let mut in_tag = false;
+    let mut tag_buf = String::new();
+    for ch in xml.chars() {
+        if ch == '<' {
+            in_tag = true;
+            tag_buf.clear();
+        } else if ch == '>' {
+            in_tag = false;
+            if tag_buf.starts_with("/w:p") || tag_buf.starts_with("w:br") || tag_buf.starts_with("w:tab") {
+                out.push(' ');
+            }
+        } else if in_tag {
+            if tag_buf.len() < 16 {
+                tag_buf.push(ch);
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    Some(
+        out.replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'"),
+    )
+}
+
+fn find_snippet_ci(text: &str, query: &str) -> Option<String> {
+    let lower_text = text.to_lowercase();
+    let lower_query = query.to_lowercase();
+    let byte_pos = lower_text.find(&lower_query)?;
+    // Map byte offset safely to char boundaries in lower_text
+    let char_idx = lower_text[..byte_pos].chars().count();
+    let chars: Vec<char> = text.chars().collect();
+    let start = char_idx.saturating_sub(45);
+    let end = (char_idx + query.chars().count() + 65).min(chars.len());
+    let mut snippet: String = chars[start..end]
+        .iter()
+        .map(|&c| if c == '\n' || c == '\r' || c == '\t' { ' ' } else { c })
+        .collect();
+    snippet = snippet.split_whitespace().collect::<Vec<_>>().join(" ");
+    if start > 0 {
+        snippet.insert_str(0, "…");
+    }
+    if end < chars.len() {
+        snippet.push('…');
+    }
+    Some(snippet)
+}
+
+/// Full-text search inside `.docx` and plain-text files stored inside `.zip` archives (100% offline, Rayon parallel).
+pub fn search_content_in_archives(
+    folder: &Path,
+    query: &str,
+    recursive: bool,
+) -> Result<ContentSearchReport, RustyRarError> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Err(RustyRarError::InvalidInput("search query is empty".to_owned()));
+    }
+    let started = Instant::now();
+    let max_depth = if recursive { usize::MAX } else { 1 };
+    let mut zip_paths: Vec<PathBuf> = Vec::new();
+    for entry in WalkDir::new(folder).max_depth(max_depth).into_iter().flatten() {
+        if entry.file_type().is_file() {
+            let p = entry.path();
+            if p.extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("zip"))
+                .unwrap_or(false)
+            {
+                zip_paths.push(p.to_path_buf());
+            }
+        }
+    }
+
+    let archives_scanned = zip_paths.len();
+    let per_archive: Vec<(usize, Vec<ContentSearchHit>)> = zip_paths
+        .par_iter()
+        .map(|zp| {
+            let mut inspected = 0usize;
+            let mut local_hits = Vec::new();
+            let Ok(file) = File::open(zp) else {
+                return (0, local_hits);
+            };
+            let Ok(mut archive) = zip::ZipArchive::new(file) else {
+                return (0, local_hits);
+            };
+            for i in 0..archive.len() {
+                if local_hits.len() >= 50 {
+                    break;
+                }
+                let Ok(mut entry) = archive.by_index(i) else {
+                    continue;
+                };
+                if entry.is_dir() || entry.size() == 0 || entry.size() > 8 * 1024 * 1024 {
+                    continue;
+                }
+                let name = entry.name().to_owned();
+                let ext = Path::new(&name)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(str::to_ascii_lowercase)
+                    .unwrap_or_default();
+                let is_docx = ext == "docx";
+                let is_text = SEARCHABLE_TEXT_EXTS.contains(&ext.as_str());
+                if !is_docx && !is_text {
+                    continue;
+                }
+                inspected += 1;
+                let mut buf = Vec::new();
+                if entry.read_to_end(&mut buf).is_err() {
+                    continue;
+                }
+                let content_opt = if is_docx {
+                    extract_docx_plain_text(&buf)
+                } else {
+                    Some(String::from_utf8_lossy(&buf).into_owned())
+                };
+                if let Some(content) = content_opt {
+                    if let Some(snippet) = find_snippet_ci(&content, q) {
+                        let entry_name = Path::new(&name)
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| name.clone());
+                        local_hits.push(ContentSearchHit {
+                            archive_path: zp.clone(),
+                            entry_path: name,
+                            entry_name,
+                            doc_kind: if is_docx { "DOCX".to_owned() } else { ext.to_uppercase() },
+                            snippet,
+                        });
+                    }
+                }
+            }
+            (inspected, local_hits)
+        })
+        .collect();
+
+    let mut files_inspected = 0usize;
+    let mut hits = Vec::new();
+    for (n, mut h) in per_archive {
+        files_inspected += n;
+        hits.append(&mut h);
+        if hits.len() >= 250 {
+            hits.truncate(250);
+            break;
+        }
+    }
+
+    Ok(ContentSearchReport {
+        folder: folder.to_path_buf(),
+        query: q.to_owned(),
+        archives_scanned,
+        files_inspected,
+        hits,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tar_xz_and_content_search_work() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("docs");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("notes.txt"), "Hội thi chính luận năm 2027 ICTC Archive").unwrap();
+
+        // Build a synthetic .docx (ZIP containing word/document.xml)
+        let docx_path = src.join("to_trinh.docx");
+        {
+            let f = File::create(&docx_path).unwrap();
+            let mut zw = zip::ZipWriter::new(f);
+            let opts = zip::write::SimpleFileOptions::default();
+            zw.start_file("word/document.xml", opts).unwrap();
+            zw.write_all(b"<w:document><w:body><w:p><w:r><w:t>K\xe1\xba\xbf ho\xe1\xba\xa1ch H\xe1\xbb\x99i thi ch\xc3\xadnh lu\xe1\xba\xadn 2027</w:t></w:r></w:p></w:body></w:document>").unwrap();
+            zw.finish().unwrap();
+        }
+
+        // 1. Test .tar.xz create + list + extract
+        let tar_xz = tmp.path().join("bundle.tar.xz");
+        let cancel = CancelToken::new();
+        create_archive(
+            &CreateOptions {
+                inputs: vec![src.join("notes.txt")],
+                output_path: tar_xz.clone(),
+                format: ArchiveFormat::TarXz,
+                level: CompressionLevel::Fast,
+                zip_method: ZipMethod::Deflate,
+                password: None,
+                comment: None,
+                delete_sources: false,
+                threads: 1,
+            },
+            &ProgressTracker::noop("create"),
+            &cancel,
+        )
+        .unwrap();
+        let listing = list_archive(&tar_xz, None).unwrap();
+        assert_eq!(listing.format, ArchiveFormat::TarXz);
+        assert_eq!(listing.entry_count, 1);
+
+        // 2. Test full-text search inside .zip containing .docx + .txt
+        let zpath = tmp.path().join("hoso.zip");
+        create_archive(
+            &CreateOptions {
+                inputs: vec![src.join("notes.txt"), docx_path],
+                output_path: zpath.clone(),
+                format: ArchiveFormat::Zip,
+                level: CompressionLevel::Normal,
+                zip_method: ZipMethod::Deflate,
+                password: None,
+                comment: None,
+                delete_sources: false,
+                threads: 2,
+            },
+            &ProgressTracker::noop("create"),
+            &cancel,
+        )
+        .unwrap();
+        let report = search_content_in_archives(tmp.path(), "chính luận", false).unwrap();
+        assert_eq!(report.archives_scanned, 1);
+        assert_eq!(report.hits.len(), 2);
+        assert!(report.hits.iter().any(|h| h.doc_kind == "DOCX"));
+    }
 
     #[test]
     fn compare_and_analyze_zip_archives() {

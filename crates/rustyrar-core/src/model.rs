@@ -11,8 +11,10 @@ pub enum ArchiveFormat {
     Tar,
     TarGz,
     TarZst,
+    TarXz,
     Gz,
     Zst,
+    Xz,
 }
 
 impl ArchiveFormat {
@@ -25,8 +27,10 @@ impl ArchiveFormat {
             Self::Tar => "TAR",
             Self::TarGz => "TAR.GZ",
             Self::TarZst => "TAR.ZST",
+            Self::TarXz => "TAR.XZ",
             Self::Gz => "GZ",
             Self::Zst => "ZST",
+            Self::Xz => "XZ",
         }
     }
 
@@ -39,16 +43,26 @@ impl ArchiveFormat {
             Self::Tar => "tar",
             Self::TarGz => "tar.gz",
             Self::TarZst => "tar.zst",
+            Self::TarXz => "tar.xz",
             Self::Gz => "gz",
             Self::Zst => "zst",
+            Self::Xz => "xz",
         }
     }
 
-    /// Whether this format supports creating new archives in RustyRAR.
+    /// Whether this format supports creating new archives in ICTC Archive.
     pub fn supports_create(self) -> bool {
         matches!(
             self,
-            Self::Zip | Self::SevenZ | Self::Tar | Self::TarGz | Self::TarZst | Self::Zst | Self::Gz
+            Self::Zip
+                | Self::SevenZ
+                | Self::Tar
+                | Self::TarGz
+                | Self::TarZst
+                | Self::TarXz
+                | Self::Zst
+                | Self::Gz
+                | Self::Xz
         )
     }
 

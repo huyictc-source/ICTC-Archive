@@ -26,10 +26,11 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
 
-      - name: Install & build frontend
+      - name: Install, test & build frontend
         working-directory: desktop
         run: |
           npm ci
+          npm test
           npm run build
 
       - name: Run Rust workspace tests

@@ -24,6 +24,8 @@ This project incorporates and builds upon open-source software components listed
 | `tar` | MIT OR Apache-2.0 | TAR archive reading and writing |
 | `sevenz-rust` | Apache-2.0 | 7z archive reading and writing (LZMA2, AES-256, Bzip2) |
 | `zstd`, `zstd-safe`, `zstd-sys` | MIT / BSD-3-Clause | Zstandard compression (`libzstd` BSD-3-Clause) |
+| `xz2` | MIT OR Apache-2.0 | `.tar.xz` / `.xz` LZMA2 stream compression & extraction |
+| `ureq` | MIT OR Apache-2.0 | Pure-Rust HTTPS client (`rustls`) for fail-closed auto-updater |
 | `bzip2`, `bzip2-sys` | MIT OR Apache-2.0 / bzip2-1.0.6 | Bzip2 compression |
 | `rayon` | MIT OR Apache-2.0 | Work-stealing data parallelism |
 | `tokio` | MIT | Async runtime for Tauri backend tasks |
@@ -55,6 +57,7 @@ The `unrar` / `unrar_sys` Rust crates link against Alexander Roshal's **UnRAR** 
 | `@crabnebula/tauri-plugin-drag` | MIT OR Apache-2.0 | Native file drag-out bridge |
 | `@radix-ui/react-*` (context-menu, dialog, dropdown-menu, progress, select, separator, switch, tooltip) | MIT | Accessible headless UI primitives |
 | `lucide-react` | ISC | Local inline SVG icon library (zero external hotlinks) |
+| `@tanstack/react-virtual` | MIT | High-performance virtualized scrolling for 50,000+ archive rows |
 | `clsx`, `tailwind-merge`, `class-variance-authority` | MIT / Apache-2.0 | Utility class composition |
 
 > Note: `gsap` and `@gsap/react` (proprietary "Standard No-Charge License") have been **removed** and replaced with native CSS `@keyframes` transitions.
@@ -65,7 +68,7 @@ The `unrar` / `unrar_sys` Rust crates link against Alexander Roshal's **UnRAR** 
 
 | Tool / Package | License | Notes |
 | :--- | :--- | :--- |
-| `vite`, `typescript`, `tailwindcss`, `@tailwindcss/vite` | MIT / Apache-2.0 | Frontend build toolchain |
+| `vite`, `typescript`, `vitest`, `tailwindcss`, `@tailwindcss/vite` | MIT / Apache-2.0 | Frontend build & test toolchain |
 | `lightningcss` (transitive via Tailwind CSS v4) | MPL-2.0 | Build-time CSS minifier/transformer only (not linked or shipped in runtime binary) |
 | `caniuse-lite` (transitive via browserslist) | CC-BY-4.0 | Build-time browser compatibility data only |
 | **NSIS (Nullsoft Scriptable Install System)** | zlib/libpng | Windows `.exe` installer packaging (`scripts/installer.nsi`) |

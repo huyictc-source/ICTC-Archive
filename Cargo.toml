@@ -7,7 +7,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.5.2"
+version = "2.0.0"
 edition = "2024"
 license = "MIT"
 authors = ["ICTC"]
@@ -25,6 +25,8 @@ flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 tar = "0.4"
 sevenz-rust = { version = "0.6.1", features = ["compress", "aes256", "bzip2"] }
 zstd = { version = "0.14", features = ["zstdmt"] }
+xz2 = "0.1"
+ureq = "2.12"
 unrar = "0.5.8"
 clap = { version = "4.5", features = ["derive"] }
 chrono = { version = "0.4", features = ["serde"] }

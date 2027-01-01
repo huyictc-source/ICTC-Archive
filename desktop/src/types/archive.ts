@@ -5,8 +5,10 @@ export type ArchiveFormat =
   | "tar"
   | "tar_gz"
   | "tar_zst"
+  | "tar_xz"
   | "gz"
-  | "zst";
+  | "zst"
+  | "xz";
 
 export type CompressionLevel = "store" | "fast" | "normal" | "maximum" | "ultra";
 export type ZipMethod = "deflate" | "zstd";
@@ -372,4 +374,28 @@ export interface ArchiveAnalysisReport {
   totalWastedBytes: number;
   securityFindings: SecurityFinding[];
   elapsedMs: number;
+}
+
+export interface ContentSearchHit {
+  archivePath: string;
+  entryPath: string;
+  entryName: string;
+  docKind: string;
+  snippet: string;
+}
+
+export interface ContentSearchReport {
+  folder: string;
+  query: string;
+  archivesScanned: number;
+  filesInspected: number;
+  hits: ContentSearchHit[];
+  elapsedMs: number;
+}
+
+export interface OpenedFileModifiedEvent {
+  archivePath: string;
+  entryPath: string;
+  tempPath: string;
+  fileName: string;
 }

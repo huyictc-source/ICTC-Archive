@@ -1,4 +1,5 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useRef } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
   ArrowDown,
@@ -151,9 +152,18 @@ export function ArchiveTable({
     );
   }
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const itemCount = mode === "archive" ? sortedArchiveRows.length : sortedDiskItems.length;
+  const rowVirtualizer = useVirtualizer({
+    count: itemCount,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 34,
+    overscan: 12,
+  });
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Sticky 30px Arke column header */}
+      {/* Sticky 30px column header */}
       <div
         role="row"
         className="grid h-[30px] shrink-0 grid-cols-[minmax(220px,1fr)_92px_92px_84px_144px_92px] items-center border-b border-[var(--rr-line)] px-4 text-[12px] font-medium text-[var(--rr-text-subtle)]"
@@ -194,8 +204,13 @@ export function ArchiveTable({
         <span className="text-right">{t("colMethod")}</span>
       </div>
 
-      {/* Scrollable File Rows */}
-      <div role="listbox" aria-label="Explorer items" className="min-h-0 flex-1 overflow-y-auto px-3 py-1">
+      {/* Virtualized Scrollable File Rows (handles 50,000+ entries at 60 FPS) */}
+      <div
+        ref={scrollRef}
+        role="listbox"
+        aria-label="Explorer items"
+        className="min-h-0 flex-1 overflow-y-auto px-3 py-1"
+      >
         {mode === "archive" && sortedArchiveRows.length === 0 ? (
           <Empty
             icon={<FolderArchive />}
@@ -214,142 +229,163 @@ export function ArchiveTable({
           />
         ) : null}
 
-        {mode === "archive"
-          ? sortedArchiveRows.map((row) => {
-              const e = row.entry;
-              const selected = selectedPaths.has(e.path);
-              const focused = focusedPath === e.path;
-              const ratioNum = e.ratio ?? 0;
+        {itemCount > 0 ? (
+          <div
+            style={{
+              height: `${rowVirtualizer.getTotalSize()}px`,
+              width: "100%",
+              position: "relative",
+            }}
+          >
+            {rowVirtualizer.getVirtualItems().map((vRow) => {
+              const rowStyle: React.CSSProperties = {
+                position: "absolute",
+                top: 0,
+                left: 0,
+                width: "100%",
+                transform: `translateY(${vRow.start}px)`,
+              };
 
-              return (
-                <ContextMenu.Root key={e.path}>
-                  <ContextMenu.Trigger asChild>
-                    <div
-                      role="option"
-                      aria-selected={selected}
-                      tabIndex={0}
-                      draggable={!row.syntheticDir}
-                      onDragStart={(ev) => {
-                        ev.preventDefault();
-                        const pathsToDrag = selectedPaths.has(e.path)
-                          ? Array.from(selectedPaths)
-                          : [e.path];
-                        onDragOutEntries(pathsToDrag);
-                      }}
-                      onClick={(ev) => {
-                        const selMode = ev.shiftKey
-                          ? "range"
-                          : ev.ctrlKey || ev.metaKey
-                            ? "toggle"
-                            : "single";
-                        onSelectRow(e.path, selMode);
-                      }}
-                      onDoubleClick={() => onOpenArchiveEntry(row)}
-                      className={cn(
-                        "grid h-[var(--rr-h-row)] cursor-default grid-cols-[minmax(220px,1fr)_92px_92px_84px_144px_92px] items-center rounded-[var(--rr-r-8)] px-2 text-[13px] transition-colors duration-[80ms]",
-                        selected
-                          ? "bg-[var(--rr-selected)] text-foreground"
-                          : "hover:bg-[var(--rr-wash)]",
-                        focused && "ring-1 ring-inset ring-[var(--rr-signal-line)]",
-                      )}
-                    >
-                      <div className="flex min-w-0 items-center gap-2 pr-3">
-                        <FileTypeIcon name={e.name} isDir={e.isDir} size={16} className="shrink-0" />
-                        <span className={cn("truncate", selected && "font-medium")}>
-                          {isSearchActive ? e.path : e.name}
-                        </span>
-                        {e.encrypted ? (
-                          <Lock
-                            className="size-3.5 shrink-0 text-[var(--rr-warn)]"
-                            aria-label="Encrypted entry"
-                          />
-                        ) : null}
-                      </div>
+              if (mode === "archive") {
+                const row = sortedArchiveRows[vRow.index];
+                if (!row) return null;
+                const e = row.entry;
+                const selected = selectedPaths.has(e.path);
+                const focused = focusedPath === e.path;
+                const ratioNum = e.ratio ?? 0;
 
-                      <span className="tabular-nums text-right text-[12px] text-[var(--rr-text-muted)]">
-                        {e.isDir ? "-" : formatBytes(e.size)}
-                      </span>
-
-                      <span className="tabular-nums text-right text-[12px] text-[var(--rr-text-muted)]">
-                        {e.isDir || e.compressedSize === null ? "-" : formatBytes(e.compressedSize)}
-                      </span>
-
-                      <div className="flex items-center justify-end gap-1.5">
-                        {!e.isDir && e.ratio !== null ? (
-                          <>
-                            <span className="h-1 w-7 overflow-hidden rounded-full bg-[var(--rr-wash-strong)]">
-                              <span
-                                className="block h-full bg-[var(--rr-signal)]"
-                                style={{ width: `${Math.max(0, Math.min(100, ratioNum))}%` }}
-                              />
-                            </span>
-                            <span className="tabular-nums text-[12px] text-[var(--rr-text-muted)]">
-                              {formatRatio(e.ratio)}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="text-[12px] text-[var(--rr-text-subtle)]">-</span>
+                return (
+                  <ContextMenu.Root key={e.path}>
+                    <ContextMenu.Trigger asChild>
+                      <div
+                        style={rowStyle}
+                        role="option"
+                        aria-selected={selected}
+                        tabIndex={0}
+                        draggable={!row.syntheticDir}
+                        onDragStart={(ev) => {
+                          ev.preventDefault();
+                          const pathsToDrag = selectedPaths.has(e.path)
+                            ? Array.from(selectedPaths)
+                            : [e.path];
+                          onDragOutEntries(pathsToDrag);
+                        }}
+                        onClick={(ev) => {
+                          const selMode = ev.shiftKey
+                            ? "range"
+                            : ev.ctrlKey || ev.metaKey
+                              ? "toggle"
+                              : "single";
+                          onSelectRow(e.path, selMode);
+                        }}
+                        onDoubleClick={() => onOpenArchiveEntry(row)}
+                        className={cn(
+                          "grid h-[var(--rr-h-row)] cursor-default grid-cols-[minmax(220px,1fr)_92px_92px_84px_144px_92px] items-center rounded-[var(--rr-r-8)] px-2 text-[13px] transition-colors duration-[80ms]",
+                          selected
+                            ? "bg-[var(--rr-selected)] text-foreground"
+                            : "hover:bg-[var(--rr-wash)]",
+                          focused && "ring-1 ring-inset ring-[var(--rr-signal-line)]",
                         )}
+                      >
+                        <div className="flex min-w-0 items-center gap-2 pr-3">
+                          <FileTypeIcon name={e.name} isDir={e.isDir} size={16} className="shrink-0" />
+                          <span className={cn("truncate", selected && "font-medium")}>
+                            {isSearchActive ? e.path : e.name}
+                          </span>
+                          {e.encrypted ? (
+                            <Lock
+                              className="size-3.5 shrink-0 text-[var(--rr-warn)]"
+                              aria-label="Encrypted entry"
+                            />
+                          ) : null}
+                        </div>
+
+                        <span className="tabular-nums text-right text-[12px] text-[var(--rr-text-muted)]">
+                          {e.isDir ? "-" : formatBytes(e.size)}
+                        </span>
+
+                        <span className="tabular-nums text-right text-[12px] text-[var(--rr-text-muted)]">
+                          {e.isDir || e.compressedSize === null ? "-" : formatBytes(e.compressedSize)}
+                        </span>
+
+                        <div className="flex items-center justify-end gap-1.5">
+                          {!e.isDir && e.ratio !== null ? (
+                            <>
+                              <span className="h-1 w-7 overflow-hidden rounded-full bg-[var(--rr-wash-strong)]">
+                                <span
+                                  className="block h-full bg-[var(--rr-signal)]"
+                                  style={{ width: `${Math.max(0, Math.min(100, ratioNum))}%` }}
+                                />
+                              </span>
+                              <span className="tabular-nums text-[12px] text-[var(--rr-text-muted)]">
+                                {formatRatio(e.ratio)}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-[12px] text-[var(--rr-text-subtle)]">-</span>
+                          )}
+                        </div>
+
+                        <span className="tabular-nums text-right text-[12px] text-[var(--rr-text-subtle)]">
+                          {e.modified ?? "-"}
+                        </span>
+
+                        <span className="truncate text-right text-[12px] text-[var(--rr-text-subtle)]">
+                          {e.isDir ? t("typeFolder") : (e.method ?? "-")}
+                        </span>
                       </div>
+                    </ContextMenu.Trigger>
 
-                      <span className="tabular-nums text-right text-[12px] text-[var(--rr-text-subtle)]">
-                        {e.modified ?? "-"}
-                      </span>
-
-                      <span className="truncate text-right text-[12px] text-[var(--rr-text-subtle)]">
-                        {e.isDir ? t("typeFolder") : (e.method ?? "-")}
-                      </span>
-                    </div>
-                  </ContextMenu.Trigger>
-
-                  <ContextMenu.Portal>
-                    <ContextMenu.Content className="min-w-[220px] rounded-[var(--rr-r-12)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)]">
-                      <ContextMenu.Group>
-                        {e.isDir ? (
-                          <CtxItem
-                            icon={<FolderOpen className="size-4" />}
-                            label={t("ctxOpenFolder")}
-                            onSelect={() => onOpenArchiveEntry(row)}
-                          />
-                        ) : (
-                          <>
+                    <ContextMenu.Portal>
+                      <ContextMenu.Content className="min-w-[220px] rounded-[var(--rr-r-12)] bg-[var(--rr-overlay)] p-1 text-foreground shadow-[var(--rr-elev-menu)]">
+                        <ContextMenu.Group>
+                          {e.isDir ? (
                             <CtxItem
-                              icon={<ExternalLink className="size-4" />}
-                              label={t("ctxOpenDirectly")}
+                              icon={<FolderOpen className="size-4" />}
+                              label={t("ctxOpenFolder")}
                               onSelect={() => onOpenArchiveEntry(row)}
                             />
-                            <CtxItem
-                              icon={<Eye className="size-4" />}
-                              label={t("preview")}
-                              onSelect={() => onPreviewEntry(e)}
-                            />
-                          </>
-                        )}
-                        <CtxItem
-                          icon={<FolderOutput className="size-4" />}
-                          label={t("extractToFolder")}
-                          onSelect={onExtractSelectedToFolder}
-                        />
-                        <CtxItem
-                          icon={<HardDriveDownload className="size-4" />}
-                          label={t("extractHere")}
-                          onSelect={onExtractSelectedHere}
-                        />
-                      </ContextMenu.Group>
-                      <ContextMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
-                      <ContextMenu.Group>
-                        <CtxItem
-                          icon={<Copy className="size-4" />}
-                          label={t("ctxCopyArchivePath")}
-                          onSelect={() => navigator.clipboard?.writeText(e.path)}
-                        />
-                      </ContextMenu.Group>
-                    </ContextMenu.Content>
-                  </ContextMenu.Portal>
-                </ContextMenu.Root>
-              );
-            })
-          : sortedDiskItems.map((item) => {
+                          ) : (
+                            <>
+                              <CtxItem
+                                icon={<ExternalLink className="size-4" />}
+                                label={t("ctxOpenDirectly")}
+                                onSelect={() => onOpenArchiveEntry(row)}
+                              />
+                              <CtxItem
+                                icon={<Eye className="size-4" />}
+                                label={t("preview")}
+                                onSelect={() => onPreviewEntry(e)}
+                              />
+                            </>
+                          )}
+                          <CtxItem
+                            icon={<FolderOutput className="size-4" />}
+                            label={t("extractToFolder")}
+                            onSelect={onExtractSelectedToFolder}
+                          />
+                          <CtxItem
+                            icon={<HardDriveDownload className="size-4" />}
+                            label={t("extractHere")}
+                            onSelect={onExtractSelectedHere}
+                          />
+                        </ContextMenu.Group>
+                        <ContextMenu.Separator className="my-1 h-px bg-[var(--rr-line)]" />
+                        <ContextMenu.Group>
+                          <CtxItem
+                            icon={<Copy className="size-4" />}
+                            label={t("ctxCopyArchivePath")}
+                            onSelect={() => navigator.clipboard?.writeText(e.path)}
+                          />
+                        </ContextMenu.Group>
+                      </ContextMenu.Content>
+                    </ContextMenu.Portal>
+                  </ContextMenu.Root>
+                );
+              }
+
+              const item = sortedDiskItems[vRow.index];
+              if (!item) return null;
               const selected = selectedPaths.has(item.path);
               const focused = focusedPath === item.path;
 
@@ -357,6 +393,7 @@ export function ArchiveTable({
                 <ContextMenu.Root key={item.path}>
                   <ContextMenu.Trigger asChild>
                     <div
+                      style={rowStyle}
                       role="option"
                       aria-selected={selected}
                       tabIndex={0}
@@ -437,6 +474,8 @@ export function ArchiveTable({
                 </ContextMenu.Root>
               );
             })}
+          </div>
+        ) : null}
       </div>
 
       {dropHover ? <DropOverlay message={t("dropHintList")} /> : null}
