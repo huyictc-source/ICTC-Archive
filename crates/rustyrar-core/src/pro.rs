@@ -1242,7 +1242,10 @@ pub fn search_content_in_archives(
                 if entry.is_dir() || entry.size() == 0 || entry.size() > 8 * 1024 * 1024 {
                     continue;
                 }
-                let name = entry.name().to_owned();
+                let Ok(name_cow) = entry.name() else {
+                    continue;
+                };
+                let name = name_cow.into_owned();
                 let ext = Path::new(&name)
                     .extension()
                     .and_then(|e| e.to_str())
