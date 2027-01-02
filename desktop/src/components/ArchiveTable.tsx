@@ -20,7 +20,7 @@ import { FileTypeIcon } from "@/components/FileIcons";
 import { cn } from "@/lib/utils";
 import { formatBytes, formatRatio } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import type { ArchiveEntry, DiskItem } from "@/types/archive";
+import type { ArchiveEntry, DensityMode, DiskItem } from "@/types/archive";
 
 export type SortField = "name" | "size" | "packed" | "ratio" | "modified";
 export type SortDir = "asc" | "desc";
@@ -32,6 +32,7 @@ export interface DisplayArchiveRow {
 
 interface ArchiveTableProps {
   mode: "archive" | "disk" | "empty";
+  density?: DensityMode;
   archiveRows: DisplayArchiveRow[];
   diskItems: DiskItem[];
   selectedPaths: Set<string>;
@@ -55,6 +56,7 @@ interface ArchiveTableProps {
 
 export function ArchiveTable({
   mode,
+  density = "standard",
   archiveRows,
   diskItems,
   selectedPaths,
@@ -127,6 +129,7 @@ export function ArchiveTable({
     return copy;
   }, [diskItems, sortField, sortDir]);
 
+  const rowHeight = density === "compact" ? 26 : density === "comfortable" ? 40 : 34;
   const scrollRef = useRef<HTMLDivElement>(null);
   const itemCount =
     mode === "archive"
@@ -137,7 +140,7 @@ export function ArchiveTable({
   const rowVirtualizer = useVirtualizer({
     count: itemCount,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 34,
+    estimateSize: () => rowHeight,
     overscan: 12,
   });
 
@@ -145,7 +148,7 @@ export function ArchiveTable({
     if (mode !== "empty") {
       rowVirtualizer.measure();
     }
-  }, [mode, itemCount, rowVirtualizer]);
+  }, [mode, itemCount, rowHeight, rowVirtualizer]);
 
   if (mode === "empty") {
     return (

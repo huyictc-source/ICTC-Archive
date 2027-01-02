@@ -434,9 +434,9 @@ export function App() {
         setContextMenuStatus(ctx);
         setAppVersion(ver);
 
-        // Silent background update check (6h local cache + daily quota guard)
+        // Silent background update check (6h local cache + auto-invalidate on version change)
         if (localStorage.getItem(AUTO_UPDATE_STORAGE_KEY) !== "false") {
-          void checkForUpdateGuarded({ force: false })
+          void checkForUpdateGuarded({ force: false, currentVersion: ver })
             .then((info) => {
               if (disposed) return;
               setUpdateInfo(info);
@@ -1204,6 +1204,7 @@ export function App() {
             <div className="flex min-h-0 flex-1 overflow-hidden">
               <ArchiveTable
                 mode={listing ? "archive" : diskPath ? "disk" : "empty"}
+                density={density}
                 archiveRows={visibleArchiveRows}
                 diskItems={visibleDiskItems}
                 selectedPaths={selectedPaths}
@@ -1484,7 +1485,7 @@ export function App() {
                 setCheckingUpdate(true);
                 setUpdateError(null);
                 try {
-                  const info = await checkForUpdateGuarded({ force: true });
+                  const info = await checkForUpdateGuarded({ force: true, currentVersion: appVersion });
                   setUpdateInfo(info);
                   if (info.updateAvailable) {
                     setUpdateModalOpen(true);
