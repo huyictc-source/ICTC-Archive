@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
@@ -127,6 +127,26 @@ export function ArchiveTable({
     return copy;
   }, [diskItems, sortField, sortDir]);
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const itemCount =
+    mode === "archive"
+      ? sortedArchiveRows.length
+      : mode === "disk"
+        ? sortedDiskItems.length
+        : 0;
+  const rowVirtualizer = useVirtualizer({
+    count: itemCount,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 34,
+    overscan: 12,
+  });
+
+  useEffect(() => {
+    if (mode !== "empty") {
+      rowVirtualizer.measure();
+    }
+  }, [mode, itemCount, rowVirtualizer]);
+
   if (mode === "empty") {
     return (
       <div className="relative flex flex-1 flex-col">
@@ -151,15 +171,6 @@ export function ArchiveTable({
       </div>
     );
   }
-
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const itemCount = mode === "archive" ? sortedArchiveRows.length : sortedDiskItems.length;
-  const rowVirtualizer = useVirtualizer({
-    count: itemCount,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => 34,
-    overscan: 12,
-  });
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">

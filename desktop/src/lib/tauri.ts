@@ -144,7 +144,7 @@ export async function setContextMenuEnabled(enabled: boolean): Promise<ContextMe
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return "2.0.0";
+  if (!isTauriRuntime()) return "2.0.1";
   return invoke<string>("get_app_version_cmd");
 }
 
